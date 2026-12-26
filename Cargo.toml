@@ -17,6 +17,8 @@ cosmic-blur-shape = { path = "crates/cosmic-blur-shape" }
 # the 50 ms show budget (docs/DESIGN.md).
 # single-instance: without it, libcosmic drops all text from input methods.
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "single-instance", "winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope"] }
+# Starts programs detached; the launcher libcosmic itself builds.
+cosmic-launch = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["tokio"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 chrono-tz = "0.10"
 nucleo-matcher = "0.3"

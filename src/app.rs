@@ -2063,8 +2063,7 @@ fn run(outcome: Outcome) -> Task<Message> {
             app_id,
             terminal,
         } => cosmic::task::future(async move {
-            let env: [(&str, &str); 0] = [];
-            cosmic::desktop::spawn_desktop_exec(exec, env, Some(&app_id), terminal).await;
+            crate::launch::app(&exec, &app_id, terminal).await;
             Message::Done
         }),
         Outcome::Copy(text) => cosmic::iced::clipboard::write(text),
@@ -2072,7 +2071,7 @@ fn run(outcome: Outcome) -> Task<Message> {
             if let Some((program, args)) = argv.split_first() {
                 let mut cmd = std::process::Command::new(program);
                 cmd.args(args);
-                if cosmic::process::spawn(cmd).await.is_none() {
+                if !crate::launch::detached(cmd).await {
                     log(&format!("could not start {program}"));
                 }
             }

@@ -24,6 +24,7 @@ mod frecency;
 mod fuzzy;
 mod history;
 mod ipc;
+mod launch;
 mod layout;
 mod notify;
 mod open_with;

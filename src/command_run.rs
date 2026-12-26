@@ -95,7 +95,7 @@ pub fn shell() -> String {
 }
 
 /// The terminal chosen in COSMIC's shortcuts, when the user set one.
-fn cosmic_terminal(config_home: &Path) -> Option<String> {
+pub(crate) fn cosmic_terminal(config_home: &Path) -> Option<String> {
     let text = std::fs::read_to_string(
         config_home.join("cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions"),
     )
@@ -161,8 +161,7 @@ pub async fn open(command: String) {
         log("cannot run a command holding a NUL byte");
         return;
     };
-    let env: [(&str, &str); 0] = [];
-    cosmic::desktop::spawn_desktop_exec(exec, env, Some(COMMAND_UNIT), false).await;
+    crate::launch::app(&exec, COMMAND_UNIT, false).await;
     if let Err(e) = std::thread::Builder::new()
         .name("terminal".into())
         .spawn(move || watch(file, TERMINAL_WAIT, notify::say))

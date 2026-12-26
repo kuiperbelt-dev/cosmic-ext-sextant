@@ -6,13 +6,12 @@ use std::io::Write;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use cosmic::app::context_drawer::{self, ContextDrawer};
 use cosmic::app::{Core, Task};
 use cosmic::cosmic_config;
 use cosmic::iced::widget::scrollable::{AbsoluteOffset, scroll_to};
 use cosmic::iced::widget::sensor;
 use cosmic::iced::{Length, Size, Subscription, window};
-use cosmic::widget::{self, about::About, settings};
+use cosmic::widget::{self, ContextDrawer, about::About, settings};
 use cosmic::{Application, ApplicationExt, Element, executor};
 
 use crate::ai::api::Kind;
@@ -503,23 +502,21 @@ impl Application for Settings {
         if self.core.main_window_id() == Some(id) {
             self.core.window.context_is_overlay = !drawer_beside(width, self.core.scale_factor());
             // Brings the toolkit's own narrow-window flag up to date.
-            self.core.set_show_context(self.core.window.show_context);
+            self.core.set_show_context(self.core.show_context());
         }
     }
 
-    fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
-        self.core.window.show_context.then(|| {
-            context_drawer::about(
-                &self.about,
-                |url| Message::OpenUrl(url.to_owned()),
-                Message::ToggleAbout,
-            )
-        })
+    /// Asked for only while the drawer is on screen.
+    fn context_drawer(&self) -> ContextDrawer<'_, Message> {
+        widget::context_drawer(
+            widget::about(&self.about, |url| Message::OpenUrl(url.to_owned())),
+            Message::ToggleAbout,
+        )
     }
 
     fn on_escape(&mut self) -> Task<Message> {
         // The top thing only: the drawer, else the open key box.
-        if self.core.window.show_context {
+        if self.core.show_context() {
             self.core.set_show_context(false);
         } else {
             self.close_key_box();
@@ -690,7 +687,7 @@ impl Application for Settings {
                 self.super_state = superkey::state(&config);
             }
             Message::ToggleAbout => {
-                let show = !self.core.window.show_context;
+                let show = !self.core.show_context();
                 self.core.set_show_context(show);
             }
             Message::Scrolled(to) => self.scrolled = to,
@@ -700,7 +697,7 @@ impl Application for Settings {
                 return cosmic::task::future(async move {
                     let mut cmd = std::process::Command::new("xdg-open");
                     cmd.arg(&url);
-                    if cosmic::process::spawn(cmd).await.is_none() {
+                    if !crate::launch::detached(cmd).await {
                         log("settings: could not start xdg-open");
                     }
                     Message::Opened
@@ -1039,14 +1036,14 @@ mod tests {
     #[test]
     fn the_about_entry_opens_and_closes_the_drawer() {
         let mut w = window();
-        assert!(!w.core.window.show_context);
+        assert!(!w.core.show_context());
         let _ = w.update(Message::ToggleAbout);
-        assert!(w.core.window.show_context);
+        assert!(w.core.show_context());
         let _ = w.update(Message::ToggleAbout);
-        assert!(!w.core.window.show_context);
+        assert!(!w.core.show_context());
         let _ = w.update(Message::ToggleAbout);
         let _ = w.on_escape();
-        assert!(!w.core.window.show_context);
+        assert!(!w.core.show_context());
     }
 
     #[test]
