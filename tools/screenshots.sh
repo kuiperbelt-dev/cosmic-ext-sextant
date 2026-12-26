@@ -2,8 +2,8 @@
 # Takes the pictures for the README, the website and its manual: Sextant in the real cosmic-comp,
 # nested inside a headless vdesk desktop. Everything in them is made up: apps,
 # windows, files, photos (tools/shot-pictures.py), clipboard entries, and a
-# stand-in program for Ask AI. Never touches the live desktop or the real home, and starts no
-# AI tool. Runtime, config, data, state, cache and home folders are all its own.
+# stand-in program for Ask AI, named llm. Never touches the live desktop or the real home, and
+# starts no AI tool. Runtime, config, data, state, cache and home folders are all its own.
 #
 #   tools/screenshots.sh OUT_DIR [BINARY]
 #
@@ -131,14 +131,14 @@ cat > "$work/cache/cosmic-ext-sextant/eurofxref-daily.xml" <<'XML'
 </Cube></Cube></gesmes:Envelope>
 XML
 
-# The stand-in for an AI tool: prints one of two fixed answers, the one about the sky a line at
-# a time. With the file "narrow" there, the lines of the other one are short enough for the left
-# half of the panel.
-cat > "$work/bin/stand-in" <<SH
+# The stand-in for an AI tool, first on PATH under a real one's name: prints one of two fixed
+# answers, the one about the sky a line at a time. With the file "narrow" there, the lines of the
+# other one are short enough for the left half of the panel.
+cat > "$work/bin/llm" <<SH
 #!/bin/sh
 narrow=$work/narrow
 SH
-cat >> "$work/bin/stand-in" <<'SH'
+cat >> "$work/bin/llm" <<'SH'
 case "$1" in *sky*)
   for line in "The sky looks blue because air scatters" "short wavelengths of sunlight more than long ones." \
               "Blue light is sent in every direction, so you" "see it from wherever you look up."; do
@@ -153,12 +153,12 @@ esac
   echo "They mostly do it when they are relaxed, on a blanket or on your lap. Cats also have scent glands in their paws, so kneading marks the spot as theirs."
 } | if [ -e "$narrow" ]; then fold -s -w 62; else cat; fi
 SH
-chmod +x "$work/bin/stand-in"
+chmod +x "$work/bin/llm"
 settings=$work/config/cosmic/io.github.prestonbrown.cosmic-ext-sextant/v1
 mkdir -p "$settings"
 printf 'Custom' > "$settings/ai_tool"
 printf '"my AI tool"' > "$settings/ai_custom_name"
-printf '"stand-in {prompt}"' > "$settings/ai_custom_command"
+printf '"llm {prompt}"' > "$settings/ai_custom_command"
 
 # ---- The desktop -------------------------------------------------------------------------
 
