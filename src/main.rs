@@ -9,6 +9,10 @@
 //!   cosmic-ext-sextant about      the settings window, showing About
 //!   cosmic-ext-sextant --version | --help
 
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
+#[macro_use]
+mod say;
 mod accounts;
 mod ai;
 mod app;
@@ -59,15 +63,15 @@ fn main() {
         Some("quit") => quit(),
         Some("preview") => std::process::exit(if preview() { 0 } else { 1 }),
         Some("--version" | "-V") => {
-            println!("cosmic-ext-sextant {}", env!("CARGO_PKG_VERSION"));
+            answer!("cosmic-ext-sextant {}", env!("CARGO_PKG_VERSION"));
             return;
         }
         Some("--help" | "-h") => {
-            println!("{USAGE}");
+            answer!("{USAGE}");
             return;
         }
         _ => {
-            eprintln!("{USAGE}");
+            say!("{USAGE}");
             std::process::exit(2);
         }
     };
@@ -81,7 +85,7 @@ fn main() {
 /// letting the toolkit panic.
 fn require_compositor() {
     if let Err(e) = wayland_client::Connection::connect_to_env() {
-        eprintln!(
+        say!(
             "cosmic-ext-sextant: no Wayland desktop to show the launcher on ({e}). Run it \
              inside a COSMIC session."
         );
@@ -118,7 +122,7 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(3);
 fn quit() -> Result<(), Box<dyn std::error::Error>> {
     let path = ipc::socket_path();
     if UnixStream::connect(&path).is_err() {
-        println!("Sextant is not running.");
+        answer!("Sextant is not running.");
         return Ok(());
     }
     send(Command::Quit, false)?;
@@ -129,7 +133,7 @@ fn quit() -> Result<(), Box<dyn std::error::Error>> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    println!("Sextant stopped.");
+    answer!("Sextant stopped.");
     Ok(())
 }
 

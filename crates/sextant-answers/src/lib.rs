@@ -1,6 +1,8 @@
 //! Quick answers for Sextant: math, units, currency and time zones.
 //! Pure logic with no UI, so it builds and tests in seconds.
 
+#![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
+
 mod calc;
 mod related;
 mod time;
