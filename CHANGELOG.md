@@ -1,5 +1,11 @@
 # Sextant changelog
 
+## 0.8.1 (not released yet)
+
+- In a wide settings window, About opens beside the settings.
+- Settings stay in a column in the middle of a wide window.
+- With the desktop set to square corners, the rows in the launcher are square too.
+
 ## 0.8.0 (2026-12-25)
 
 - Type "quit" and a name to close a program. If it is still there after 5 seconds, a notification offers to force it. Clicking it shows the program's window, or a Force quit row in Sextant.

@@ -40,7 +40,7 @@ const FIELD_TEXT_SIZE: f32 = 20.0;
 const HEADER_TEXT_SIZE: f32 = 11.0;
 const CHIP_ACTIVE_ALPHA: f32 = 0.18;
 
-/// The theme's colors and Sextant's own corner radii, read once per frame.
+/// The theme's colors and row corners, read once per frame.
 #[derive(Clone, Copy)]
 pub struct Palette {
     accent: Color,
@@ -75,7 +75,7 @@ impl Palette {
             line: c.bg_divider().into(),
             background: c.bg_color().into(),
             chip: c.primary(false).base.into(),
-            radius_row: [layout::ROW_RADIUS; 4],
+            radius_row: c.radius_s(),
         }
     }
 }

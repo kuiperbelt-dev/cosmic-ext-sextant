@@ -69,6 +69,15 @@
   </provides>
 
   <releases>
+    <release version="0.8.1" date="2026-12-26">
+      <description>
+        <p>The settings window and the corners of the launcher's rows.</p>
+        <ul>
+          <li>In a wide window, About opens beside the settings</li>
+          <li>Rows follow the desktop's corner style</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-25">
       <description>
         <p>Close programs and run commands from the launcher.</p>

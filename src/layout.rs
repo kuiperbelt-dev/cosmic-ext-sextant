@@ -30,9 +30,8 @@ pub const HEADER_HEIGHT: u32 = 28;
 /// The list area is never shorter than this while the pane is shown, so the
 /// pane's content fits beside a short list: a file's picture, four keys and facts.
 pub const PANE_MIN_HEIGHT: u32 = LIST_MAX;
-/// Sextant's own corner radii, independent of the theme's.
+/// The launcher panel's corner radius, its own at every corner style.
 pub const PANEL_RADIUS: f32 = 14.0;
-pub const ROW_RADIUS: f32 = 8.0;
 /// Larger than any chip is tall: fully rounded ends.
 pub const PILL_RADIUS: f32 = 100.0;
 /// The list never grows past this; it scrolls instead.

@@ -3,12 +3,15 @@
 //! and applies each change as it is saved.
 
 use std::io::Write;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use cosmic::app::context_drawer::{self, ContextDrawer};
 use cosmic::app::{Core, Task};
 use cosmic::cosmic_config;
-use cosmic::iced::{Length, Size, Subscription};
+use cosmic::iced::widget::scrollable::{AbsoluteOffset, scroll_to};
+use cosmic::iced::widget::sensor;
+use cosmic::iced::{Length, Size, Subscription, window};
 use cosmic::widget::{self, about::About, settings};
 use cosmic::{Application, ApplicationExt, Element, executor};
 
@@ -22,6 +25,17 @@ use crate::superkey;
 
 const TITLE: &str = "Sextant Settings";
 const NAME: &str = "Sextant";
+/// The page's widest.
+const PAGE_WIDTH: f32 = 800.0;
+/// A window this wide has room for the page and the drawer side by side.
+const SHARES_WITH_DRAWER: f32 = 880.0;
+/// The scrolling page.
+static PAGE: LazyLock<widget::Id> = LazyLock::new(widget::Id::unique);
+
+/// Whether the drawer goes beside the page, at a window width and the toolkit's zoom.
+fn drawer_beside(width: f32, scale: f32) -> bool {
+    width / scale >= SHARES_WITH_DRAWER
+}
 /// The app's id: the desktop file, the icon and the metainfo component.
 const ICON: &str = "io.github.prestonbrown.cosmic-ext-sextant";
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -76,6 +90,10 @@ pub enum Message {
     Provider(ProviderId, bool),
     SuperKey(bool),
     ToggleAbout,
+    /// How far the page is scrolled.
+    Scrolled(AbsoluteOffset),
+    /// The page was built anew.
+    PageShown,
     OpenUrl(String),
     /// The link was handed to the browser.
     Opened,
@@ -107,6 +125,8 @@ pub struct Settings {
     super_state: superkey::State,
     super_error: Option<String>,
     about: About,
+    /// How far the page is scrolled.
+    scrolled: AbsoluteOffset,
 }
 
 fn about() -> About {
@@ -466,6 +486,7 @@ impl Application for Settings {
             super_state: superkey::state(&superkey::config_home()),
             super_error: None,
             about: about(),
+            scrolled: AbsoluteOffset::default(),
         };
         app.core.set_show_context(open_about);
         app.refresh_labels();
@@ -476,6 +497,14 @@ impl Application for Settings {
         let probe = cosmic::task::future(async { Message::Found(Found::probe().await) });
         let key = app.look_for_new_host();
         (app, Task::batch([title, probe, key]))
+    }
+
+    fn on_window_resize(&mut self, id: window::Id, width: f32, _: f32) {
+        if self.core.main_window_id() == Some(id) {
+            self.core.window.context_is_overlay = !drawer_beside(width, self.core.scale_factor());
+            // Brings the toolkit's own narrow-window flag up to date.
+            self.core.set_show_context(self.core.window.show_context);
+        }
     }
 
     fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
@@ -664,6 +693,9 @@ impl Application for Settings {
                 let show = !self.core.window.show_context;
                 self.core.set_show_context(show);
             }
+            Message::Scrolled(to) => self.scrolled = to,
+            // A drawer laid over the page rebuilds it at the top.
+            Message::PageShown => return scroll_to(PAGE.clone(), self.scrolled.into()),
             Message::OpenUrl(url) => {
                 return cosmic::task::future(async move {
                     let mut cmd = std::process::Command::new("xdg-open");
@@ -811,10 +843,19 @@ impl Application for Settings {
             results.into(),
             key.into(),
             about_entry(),
-        ]);
-        let page = widget::container(widget::scrollable(
-            widget::container(page).padding([0, 16, 16, 16]),
-        ))
+        ])
+        .max_width(PAGE_WIDTH);
+        let page = sensor(
+            widget::container(page)
+                .padding([0, 16, 16, 16])
+                .center_x(Length::Fill),
+        )
+        .on_show(|_| Message::PageShown);
+        let page = widget::container(
+            widget::scrollable(page)
+                .id(PAGE.clone())
+                .on_scroll(|v| Message::Scrolled(v.absolute_offset())),
+        )
         .width(Length::Fill)
         .height(Length::Fill);
         widget::toaster(&self.toasts, page)
@@ -991,6 +1032,7 @@ mod tests {
             super_state: superkey::State::Unreadable,
             super_error: None,
             about: about(),
+            scrolled: AbsoluteOffset::default(),
         }
     }
 
@@ -1005,6 +1047,15 @@ mod tests {
         let _ = w.update(Message::ToggleAbout);
         let _ = w.on_escape();
         assert!(!w.core.window.show_context);
+    }
+
+    #[test]
+    fn the_drawer_is_beside_the_page_only_where_both_fit() {
+        assert!(drawer_beside(880.0, 1.0));
+        assert!(!drawer_beside(879.0, 1.0));
+        assert!(!drawer_beside(460.0, 1.0));
+        // 1100 px zoomed by 1.5 has room for 733.
+        assert!(!drawer_beside(1100.0, 1.5));
     }
 
     #[test]
