@@ -664,8 +664,8 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "calc-engine"
-version = "0.1.1"
-source = "git+https://github.com/prestonbrown/calc-engine?tag=v0.1.1#67bdd613c92979eaf62465231fa58baedd6c01af"
+version = "0.1.2"
+source = "git+https://github.com/kuiperbelt-dev/calc-engine?tag=v0.1.2#4aeb64576b20cd5b013bace8bad1438abc5b7940"
 dependencies = [
  "chrono",
  "fend-core",
