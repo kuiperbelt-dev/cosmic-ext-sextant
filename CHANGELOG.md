@@ -6,6 +6,7 @@
 - Settings stay in a column in the middle of a wide window.
 - With the desktop set to square corners, the rows in the launcher are square too.
 - About has a link to send feedback.
+- Typing "trash" opens the trash. Empty Trash and Clear Clipboard History are only done once you move to them.
 
 ## 0.8.0 (2026-12-25)
 

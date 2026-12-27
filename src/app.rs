@@ -2125,8 +2125,10 @@ fn step(results: &[Item], selected: usize, moved: bool, by: i32) -> usize {
 }
 
 pub fn default_selection(results: &[Item]) -> usize {
-    // Under "quit" and "kill" the web search is no stand-in for a program row.
-    let stopping = results.iter().any(|i| i.provider == ProviderId::Programs);
+    // The web search is no stand-in for a program to stop, nor for something to throw away.
+    let stopping = results
+        .iter()
+        .any(|i| i.provider == ProviderId::Programs || crate::providers::actions::cautious(i));
     results
         .iter()
         .position(|i| {

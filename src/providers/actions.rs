@@ -137,14 +137,30 @@ const SYSTEM: &[Action] = &[
         run: Run::Command(&["cosmic-screenshot"]),
     },
     Action {
+        id: "open-trash",
+        title: "Trash",
+        subtitle: "Files",
+        keywords: &["trash", "bin", "recycle bin", "deleted files"],
+        icon: "user-trash",
+        run: Run::Command(&["cosmic-files", "--trash"]),
+    },
+    Action {
         id: "empty-trash",
         title: "Empty Trash",
-        subtitle: "Files",
+        subtitle: "Files · deletes what is in it for good",
         keywords: &["trash", "bin", "recycle"],
         icon: "user-trash-full",
         run: Run::Command(&["gio", "trash", "--empty"]),
     },
 ];
+
+/// Whether the row waits to be chosen: what it throws away cannot be brought back.
+pub fn cautious(item: &Item) -> bool {
+    matches!(
+        item.key.as_str(),
+        "action:empty-trash" | "action:clear-clipboard"
+    )
+}
 
 /// COSMIC Settings pages: (`cosmic-settings` command, title, extra keywords).
 const SETTINGS_PAGES: &[(&str, &str, &[&str])] = &[
@@ -406,6 +422,37 @@ mod tests {
         match p.activate(&item) {
             Outcome::Spawn(argv) => assert_eq!(argv[1..], ["settings"]),
             other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_word_for_the_trash_opens_it_and_never_empties_it_by_itself() {
+        let mut p = actions();
+        for q in ["trash", "tra", "bin", "recy", "recycle bin", "empty trash"] {
+            let mut items = p.query(q);
+            items.sort_by_key(|i| std::cmp::Reverse(i.score));
+            let first = &items[crate::app::default_selection(&items)];
+            let resting = crate::app::chosen(&items, crate::app::default_selection(&items), false);
+            assert!(
+                first.key == "action:open-trash" || resting.is_none(),
+                "{q}: {}",
+                first.title
+            );
+        }
+        let open = p.query("trash").into_iter().find(|i| i.title == "Trash");
+        assert_eq!(
+            p.activate(&open.unwrap()),
+            Outcome::Spawn(vec!["cosmic-files".into(), "--trash".into()])
+        );
+    }
+
+    #[test]
+    fn clearing_the_clipboard_history_waits_to_be_chosen() {
+        let mut p = actions();
+        for q in ["clipboard", "history", "clear clipboard history"] {
+            let items = p.query(q);
+            let clear = items.iter().find(|i| i.key == "action:clear-clipboard");
+            assert!(cautious(clear.unwrap()), "{q}");
         }
     }
 

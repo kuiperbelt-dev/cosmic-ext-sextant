@@ -56,7 +56,7 @@ pub enum Kind {
 
 /// A row that is never chosen for the user: Enter acts on it once they move to it.
 pub fn cautious(item: &Item) -> bool {
-    programs::cautious(item) || commands::cautious(item)
+    programs::cautious(item) || commands::cautious(item) || actions::cautious(item)
 }
 
 #[derive(Debug, Clone)]
