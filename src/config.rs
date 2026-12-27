@@ -235,6 +235,15 @@ impl Config {
         (self.clipboard_keep_days > 0).then(|| i64::from(self.clipboard_keep_days) * DAY_MS)
     }
 
+    /// Saves which kinds are searched and whether copies are recorded.
+    pub fn save_switches(&self) -> Result<(), cosmic_config::Error> {
+        let store = cosmic_config::Config::new(ID, Config::VERSION)?;
+        let mut saved = Config::load();
+        saved.set_providers_off(&store, self.providers_off.clone())?;
+        saved.set_clipboard_enabled(&store, self.clipboard_enabled)?;
+        Ok(())
+    }
+
     pub fn provider_enabled(&self, id: ProviderId) -> bool {
         match provider_name(id) {
             Some(name) => !self.providers_off.iter().any(|n| n == name),

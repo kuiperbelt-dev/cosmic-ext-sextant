@@ -12,6 +12,8 @@
 - A cleared clipboard history can still be brought back for 10 seconds after closing Sextant.
 - Settings begin with "Opening Sextant", where the Super key is chosen. The notification about it says so in fewer words.
 - "/ask" with no AI set up shows a row that opens Settings, and an error about the key has an "Open Settings" button.
+- Currency without exchange rates says "No exchange rates yet".
+- An empty list says why: no results, nothing copied yet, or a kind switched off, with "Turn on". Its button is hidden while it is off.
 - "80 + 20%" is 96: a percentage added or taken off is of the first number. Amounts of money show two decimals.
 
 ## 0.8.0 (2026-12-25)

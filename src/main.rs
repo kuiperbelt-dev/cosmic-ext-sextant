@@ -20,6 +20,7 @@ mod clipboard;
 mod command_run;
 mod config;
 mod confirm;
+mod empty;
 mod engine;
 mod frecency;
 mod fuzzy;

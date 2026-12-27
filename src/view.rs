@@ -525,11 +525,18 @@ pub fn separator<'a>(pal: Palette) -> Element<'a, Message> {
 }
 
 /// The mode chips: All, then one per browse mode with its Ctrl key.
-pub fn chips<'a>(pal: Palette, active: Mode) -> Element<'a, Message> {
+pub fn chips<'a>(
+    pal: Palette,
+    active: Mode,
+    hidden: impl Fn(Mode) -> bool,
+) -> Element<'a, Message> {
     let mut row = widget::Row::new()
         .spacing(layout::CHIP_GAP)
         .align_y(Alignment::Center);
     for (n, mode) in std::iter::once(Mode::All).chain(Mode::BROWSE).enumerate() {
+        if hidden(mode) {
+            continue;
+        }
         let on = mode == active;
         let label = if on { pal.accent } else { pal.muted };
         let mut content = widget::Row::new()
@@ -553,6 +560,26 @@ pub fn chips<'a>(pal: Palette, active: Mode) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fixed(layout::CHIPS_HEIGHT as f32))
         .align_y(Alignment::Start)
+        .into()
+}
+
+/// What an empty list says, where the rows would be, with "Turn on" for a kind that is off.
+pub fn empty_list<'a>(pal: Palette, text: Option<String>, turn_on: bool) -> Element<'a, Message> {
+    let mut column = widget::Column::new()
+        .spacing(12)
+        .align_x(Alignment::Center);
+    if let Some(text) = text {
+        column = column.push(widget::text::body(text).class(text_color(pal.muted)));
+    }
+    if turn_on {
+        column =
+            column.push(widget::button::suggested("Turn on").on_press(Message::Activate));
+    }
+    widget::container(column)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
         .into()
 }
 
@@ -818,7 +845,10 @@ pub fn pane<'a>(
     preview_key: Option<&'a str>,
 ) -> Element<'a, Message> {
     let content: Element<'a, Message> = match (item, preview) {
-        (Some(item), Some(preview)) if item.kind == Kind::Answer => {
+        // A hint in the answer's place has nothing to show large.
+        (Some(item), Some(preview))
+            if item.kind == Kind::Answer && !item.key.starts_with("hint:") =>
+        {
             // The answer's key carries the query it answers.
             let query = item.key.strip_prefix("answer:").unwrap_or_default();
             answer_pane(pal, item, preview, query)

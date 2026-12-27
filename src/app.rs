@@ -230,6 +230,8 @@ pub struct Sextant {
     clearing_n: u64,
     /// Numbers searches, so late rows for an old query are dropped.
     file_search: u64,
+    /// The search whose file rows have not come back yet.
+    files_due: Option<u64>,
     /// Numbers the lookups of a file's apps; a new search makes one under way stale.
     openers_asked: u64,
     /// The client's send time for the show in progress, until its first frame.
@@ -506,6 +508,7 @@ impl Sextant {
         }
         let text_empty = text.trim().is_empty();
         let rx = self.files.search(text);
+        self.files_due = Some(n);
         Some(cosmic::task::future(async move {
             if text_empty {
                 Message::LateFiles(n, rx.await.ok())
@@ -843,6 +846,7 @@ impl Application for Sextant {
             clearing: Held::default(),
             clearing_n: 0,
             file_search: 0,
+            files_due: None,
             pending_show: None,
             list_top: 0,
             panel_area: PanelArea::default(),
@@ -1262,7 +1266,10 @@ impl Sextant {
             }
             Message::Activate => {
                 let Some(item) = self.results.get(self.selected).cloned() else {
-                    return Task::none();
+                    return match self.empty_note().and_then(|n| n.turn_on) {
+                        Some(kinds) => self.turn_on(kinds),
+                        None => Task::none(),
+                    };
                 };
                 // "kill" may be on its way to "killer": such a row waits to be chosen.
                 if chosen(&self.results, self.selected, self.moved).is_none() {
@@ -1329,6 +1336,17 @@ impl Sextant {
                     }
                 };
                 Task::batch([act, self.hide()])
+            }
+            Message::LateFiles(n, items) | Message::LateResults(n, items)
+                if n == self.file_search && self.files_due == Some(n) && items.as_ref().is_none_or(|i| {
+                    i.is_empty() || i.iter().all(|i| i.provider == ProviderId::Files)
+                }) =>
+            {
+                self.files_due = None;
+                if let Some(items) = items.filter(|_| self.surface.is_some()) {
+                    self.merge_late_rows(ProviderId::Files, items);
+                }
+                Task::none()
             }
             Message::LateFiles(n, Some(items))
                 if n == self.file_search && self.surface.is_some() =>
@@ -1719,6 +1737,47 @@ impl Sextant {
         layout::panel_height(self.list_area())
     }
 
+    /// What the list says in place of rows; None while there are rows, or nothing to say.
+    fn empty_note(&self) -> Option<crate::empty::Note> {
+        if !self.results.is_empty() || self.open_with.is_some() || self.confirm.is_some() {
+            return None;
+        }
+        let off = |id| {
+            !self.config.provider_enabled(id)
+                || (id == ProviderId::Clipboard && !self.config.clipboard_enabled)
+        };
+        let due = self.files_due == Some(self.file_search);
+        crate::empty::note(&self.query, self.mode, off, due)
+    }
+
+    /// Whether all a mode's chip would list is switched off.
+    fn kind_off(&self, mode: Mode) -> bool {
+        let off = |id| !self.config.provider_enabled(id);
+        match mode {
+            Mode::All => false,
+            Mode::Apps => off(ProviderId::Apps) && off(ProviderId::Windows),
+            Mode::Files => off(ProviderId::Files),
+            Mode::Actions => off(ProviderId::Actions),
+            Mode::Clipboard => off(ProviderId::Clipboard) || !self.config.clipboard_enabled,
+        }
+    }
+
+    /// Switches the kinds back on that the empty list says are off.
+    fn turn_on(&mut self, kinds: &[ProviderId]) -> Task<Message> {
+        let mut config = self.config.clone();
+        for &id in kinds {
+            config.set_provider(id, true);
+        }
+        if kinds.contains(&ProviderId::Clipboard) {
+            config.clipboard_enabled = true;
+        }
+        if let Err(e) = config.save_switches() {
+            log(&format!("cannot save the settings: {e}"));
+        }
+        self.apply_config(config);
+        self.refresh()
+    }
+
     /// The height of what is under the chips' line. Choosing an app keeps that of the search
     /// it replaced, so the panel stays as it was however few apps match.
     fn list_area(&self) -> u32 {
@@ -1730,6 +1789,9 @@ impl Sextant {
             None => &self.results,
         };
         let heights = layout::entries(rows).into_iter().map(layout::entry_height);
+        if self.empty_note().is_some() {
+            return layout::AI_LIST_HEIGHT;
+        }
         layout::list_height(&heights.collect::<Vec<_>>())
     }
 
@@ -1825,9 +1887,15 @@ impl Sextant {
             Some(choosing) => {
                 view::open_with_line(pal, choosing.file_name(), !self.results.is_empty())
             }
-            None => view::chips(pal, self.mode),
+            None => view::chips(pal, self.mode, |mode| {
+                mode != self.mode && self.kind_off(mode)
+            }),
         });
-        if list > 0 {
+        if let Some(note) = self.empty_note() {
+            body = body
+                .push(view::separator(pal))
+                .push(view::empty_list(pal, note.text, note.turn_on.is_some()));
+        } else if list > 0 {
             let rows = view::list(
                 pal,
                 &self.results,
