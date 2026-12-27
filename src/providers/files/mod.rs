@@ -52,12 +52,22 @@ pub struct Files {
     recent_requests: Sender<oneshot::Sender<Vec<Item>>>,
     /// The recent-file rows from the last time the worker read the list, so a
     /// show has rows to draw before the worker answers.
-    recent: Arc<Mutex<Vec<Item>>>,
+    recent: Arc<Mutex<Vec<Recent>>>,
     /// How many files matched the last search answered, at most [`DATED`].
     found: Arc<AtomicUsize>,
 }
 
 /// The kind of result a file is, for its icon and its `kind:` filter.
+/// A recent file's row, and whether it is one nobody looks for again.
+#[derive(Debug, Clone)]
+pub struct Recent {
+    pub item: Item,
+    pub clutter: bool,
+}
+
+/// Recent files read, enough to fill the list after some are left out.
+const CANDIDATES: usize = 80;
+
 pub fn icon_name(name: &str, dir: bool) -> &'static str {
     if dir {
         return "folder";
@@ -161,6 +171,13 @@ fn item(hit: Hit, home: &Path) -> Item {
     }
 }
 
+fn path_of(row: &Item) -> PathBuf {
+    PathBuf::from(&row.key)
+}
+
+/// How often the list of recent files is looked at for a change.
+const RECENT_CHECK: std::time::Duration = std::time::Duration::from_secs(3);
+
 fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -174,7 +191,7 @@ impl Files {
     }
 
     /// [`Files::start`] with `read_recent` producing the empty-query rows.
-    fn start_with(root: PathBuf, read_recent: Box<dyn Fn() -> Vec<Item> + Send>) -> Files {
+    fn start_with(root: PathBuf, read_recent: Box<dyn Fn() -> Vec<Recent> + Send>) -> Files {
         let shared: Shared = Arc::new(RwLock::new(None));
         let (kick, kicks) = channel();
         let (requests, incoming) = channel();
@@ -232,7 +249,7 @@ impl Files {
     }
 
     /// The recent-file rows as the worker last read them; empty until it has.
-    pub fn recent(&self) -> Vec<Item> {
+    pub fn recent(&self) -> Vec<Recent> {
         self.recent.lock().unwrap().clone()
     }
 
@@ -317,26 +334,47 @@ fn search_loop(
     }
 }
 
-/// Reads the list once at start, then again for each request; the newest
-/// request is answered and older ones dropped. `saved` keeps the last read.
+/// Reads the list at start, for each request and whenever it has changed since; the
+/// newest request is answered and older ones dropped. `saved` keeps the last read, so
+/// that a show has the list at once.
 fn recent_loop(
-    read: Box<dyn Fn() -> Vec<Item> + Send>,
-    saved: Arc<Mutex<Vec<Item>>>,
+    read: Box<dyn Fn() -> Vec<Recent> + Send>,
+    saved: Arc<Mutex<Vec<Recent>>>,
     incoming: Receiver<oneshot::Sender<Vec<Item>>>,
 ) {
+    let changed = || {
+        recent::list_path()
+            .and_then(|p| std::fs::metadata(p).ok())
+            .and_then(|m| m.modified().ok())
+    };
+    let mut at = changed();
     *saved.lock().unwrap() = read();
-    while let Ok(mut reply) = incoming.recv() {
-        while let Ok(newer) = incoming.try_recv() {
-            reply = newer;
+    loop {
+        match incoming.recv_timeout(RECENT_CHECK) {
+            Ok(mut reply) => {
+                while let Ok(newer) = incoming.try_recv() {
+                    reply = newer;
+                }
+                at = changed();
+                let rows = read();
+                let items = rows.iter().map(|r| r.item.clone()).collect();
+                *saved.lock().unwrap() = rows;
+                let _ = reply.send(items);
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let now = changed();
+                if now != at {
+                    at = now;
+                    *saved.lock().unwrap() = read();
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
         }
-        let rows = read();
-        *saved.lock().unwrap() = rows.clone();
-        let _ = reply.send(rows);
     }
 }
 
 /// The recent-file rows from the user's own list.
-fn read_recent() -> Vec<Item> {
+fn read_recent() -> Vec<Recent> {
     let Some(list) = recent::list_path() else {
         return Vec::new();
     };
@@ -348,9 +386,10 @@ fn read_recent() -> Vec<Item> {
 /// file rows whose score falls with age by more than frecency can add, so
 /// their order is the list's order.
 /// Files under `remote` mounts are listed without a stat.
-fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Item> {
+fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Recent> {
     let entries = recent::parse(&recent::read(list));
-    let found = recent::existing(&entries, recent::SHOWN, |p| {
+    let temps = recent::temp_folders();
+    let found = recent::existing(&entries, CANDIDATES, |p| {
         if recent::under_any(p, remote) {
             return Some(false);
         }
@@ -376,7 +415,14 @@ fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Item> {
                 },
                 home,
             );
-            Some(Item { date, ..row })
+            // A network folder is not looked into.
+            let clutter = recent::clutter(&path_of(&row), &temps, |d| {
+                !recent::under_any(d, remote) && recent::is_project(d)
+            });
+            Some(Recent {
+                item: Item { date, ..row },
+                clutter,
+            })
         })
         .collect()
 }
@@ -576,7 +622,10 @@ mod tests {
         );
         let list = root.join("recently-used.xbel");
         std::fs::write(&list, xbel).unwrap();
-        let rows = recent_items(&list, &root, &[]);
+        let rows: Vec<Item> = recent_items(&list, &root, &[])
+            .into_iter()
+            .map(|r| r.item)
+            .collect();
         std::fs::remove_dir_all(&root).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["new.pdf", "mid.txt", "old.odt"]);
@@ -585,6 +634,13 @@ mod tests {
         assert_eq!(rows[1].subtitle.as_deref(), Some("~"));
         // Frecency adds at most 600; each step down is more than that.
         assert!(rows.windows(2).all(|w| w[0].score >= w[1].score + 601));
+    }
+
+    fn listed(key: &str) -> Recent {
+        Recent {
+            item: recent_row(key),
+            clutter: false,
+        }
     }
 
     fn recent_row(key: &str) -> Item {
@@ -616,11 +672,11 @@ mod tests {
                 let mut n = counted.lock().unwrap();
                 *n += 1;
                 if *n == 1 {
-                    return vec![recent_row("/first")];
+                    return vec![listed("/first")];
                 }
                 drop(n);
                 let _ = gate.lock().unwrap().recv();
-                vec![recent_row("/later")]
+                vec![listed("/later")]
             }),
         );
         let blocked = files.search("");
@@ -634,12 +690,12 @@ mod tests {
         };
         assert_eq!(found.len(), 1);
         // The saved rows are the start-time read until the blocked one returns.
-        assert_eq!(files.recent()[0].key, "/first");
+        assert_eq!(files.recent()[0].item.key, "/first");
         release.send(()).unwrap();
         let rows = blocked.blocking_recv().unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(rows[0].key, "/later");
-        assert_eq!(files.recent()[0].key, "/later");
+        assert_eq!(files.recent()[0].item.key, "/later");
     }
 
     #[test]
@@ -648,7 +704,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let files = Files::start_with(
             root.clone(),
-            Box::new(|| vec![recent_row("/r1"), recent_row("/r2")]),
+            Box::new(|| vec![listed("/r1"), listed("/r2")]),
         );
         let empty: Vec<_> = files.search("  ").blocking_recv().unwrap();
         let typed = files.search("zzzqqq").blocking_recv().unwrap_or_default();
@@ -669,7 +725,8 @@ mod tests {
             root.display()
         );
         std::fs::write(&list, xbel).unwrap();
-        let rows = recent_items(&list, &root, &[root.join("share")]);
+        let found = recent_items(&list, &root, &[root.join("share")]);
+        let rows: Vec<Item> = found.into_iter().map(|r| r.item).collect();
         std::fs::remove_dir_all(&root).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["doc.txt"]);

@@ -50,6 +50,16 @@ impl History {
         self.save();
     }
 
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.save();
+    }
+
+    /// Newest first.
+    pub fn newest_first(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().rev().map(String::as_str)
+    }
+
     fn save(&self) {
         if let Some(path) = &self.path {
             let lines: String = self.entries.iter().map(|e| format!("{e}\n")).collect();

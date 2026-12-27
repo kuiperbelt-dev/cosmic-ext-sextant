@@ -328,6 +328,35 @@ impl Provider for Apps {
             .unwrap_or(Outcome::Nothing)
     }
 
+    fn row(&self, key: &str) -> Option<Item> {
+        let id = key.strip_prefix("app:")?;
+        let i = self.apps.iter().position(|a| a.id == id && !a.no_display)?;
+        Some(self.item(i, 0))
+    }
+
+    fn window_ids(&self, key: &str) -> Vec<String> {
+        let id = key.strip_prefix("app:");
+        let Some(app) = self.apps.iter().find(|a| Some(a.id.as_str()) == id) else {
+            return Vec::new();
+        };
+        let names = [
+            Some(app.id.as_str()),
+            app.wm_class.as_deref(),
+            program_name(&app.exec),
+        ];
+        names.into_iter().flatten().map(str::to_lowercase).collect()
+    }
+
+    fn key_of_window(&self, app_id: &str) -> Option<String> {
+        let app_id = app_id.to_lowercase();
+        let is = |name: Option<&str>| name.is_some_and(|n| n.to_lowercase() == app_id);
+        let shown = || self.apps.iter().filter(|a| !a.no_display);
+        shown()
+            .find(|a| is(Some(&a.id)) || is(a.wm_class.as_deref()))
+            .or_else(|| shown().find(|a| is(program_name(&a.exec))))
+            .map(|a| format!("app:{}", a.id))
+    }
+
     fn activate(&self, item: &Item) -> Outcome {
         match self.app(item) {
             Some(app) => Outcome::Launch {

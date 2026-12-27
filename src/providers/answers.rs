@@ -161,6 +161,17 @@ impl Provider for Answers {
     }
 }
 
+/// Whether `query` is something to work out: a sum, a conversion or a time.
+pub fn is_sum(query: &str) -> bool {
+    static CALC: std::sync::LazyLock<Mutex<Calculator>> =
+        std::sync::LazyLock::new(|| Mutex::new(Calculator::new()));
+    let query = query.trim();
+    time_answer(query, chrono::Utc::now(), local_zone()).is_some()
+        || CALC
+            .lock()
+            .is_ok_and(|c| !matches!(c.evaluate_within(query, INLINE_BUDGET), Eval::NotAnswer))
+}
+
 /// The user's zone from `$TZ` or the `/etc/localtime` link; UTC if neither
 /// names one. Read on every time query: the service outlives zone changes.
 pub fn local_zone() -> chrono_tz::Tz {

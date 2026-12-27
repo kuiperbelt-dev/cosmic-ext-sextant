@@ -55,6 +55,8 @@ pub enum Kind {
     ForceQuit,
     /// Something to type, listed by "?".
     Example,
+    /// An earlier search, offered again.
+    Search,
 }
 
 /// A row that is never chosen for the user: Enter acts on it once they move to it.
@@ -161,6 +163,18 @@ pub trait Provider {
     /// Opens the file at `path` with the app `item`.
     fn open_with(&self, _item: &Item, _path: &str) -> Outcome {
         Outcome::Nothing
+    }
+    /// The row of the app or action with this frecency key, while it can be picked.
+    fn row(&self, _key: &str) -> Option<Item> {
+        None
+    }
+    /// The names a window of the row with this key can carry; only apps have windows.
+    fn window_ids(&self, _key: &str) -> Vec<String> {
+        Vec::new()
+    }
+    /// The key of the app a window belongs to.
+    fn key_of_window(&self, _app_id: &str) -> Option<String> {
+        None
     }
     /// The pane's content for `item`; by default its subtitle as the description.
     fn preview(&self, item: &Item) -> Preview {

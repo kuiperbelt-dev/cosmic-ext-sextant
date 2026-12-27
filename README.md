@@ -115,6 +115,9 @@ and a free key such as Super+Space.
   Shift+Enter runs it without a terminal and only reports a failure. `:`, `t:` and `run ` work
   like `>`. Earlier commands are listed as you type; with nothing typed, move to one first. Two
   spaces after `>` keep a command out of the history.
+- **Before you type**: the apps and actions you use most, two recent searches and recent files.
+  Delete takes a search off the list. Temporary, hidden and build files are left out. Both can be
+  switched off, and what Sextant remembers cleared, in the settings.
 - **History**: Up on an empty field brings back earlier searches.
 
 ## Settings

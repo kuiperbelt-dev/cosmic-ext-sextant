@@ -14,7 +14,7 @@ use crate::fuzzy::{Typos, keep_typo_order};
 
 /// Directories never indexed: build output and package caches, which hold
 /// many files nobody searches for by name.
-const SKIP_DIRS: &[&str] = &["node_modules", "__pycache__"];
+pub const SKIP_DIRS: &[&str] = &["node_modules", "__pycache__"];
 
 #[derive(Clone, Copy)]
 struct Entry {

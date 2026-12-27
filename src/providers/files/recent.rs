@@ -282,9 +282,97 @@ pub fn existing(
         .collect()
 }
 
+/// Endings of files a program makes for itself.
+const MADE: &[&str] = &[
+    "o", "a", "so", "pyc", "class", "rlib", "d", "lock", "tmp", "part", "swp", "bak",
+];
+/// Files that mark the folder holding them as a project, whose `target` and `build` are made.
+const PROJECT_FILES: &[&str] = &[
+    "Cargo.toml",
+    "CMakeLists.txt",
+    "Makefile",
+    "meson.build",
+    "package.json",
+    "pyproject.toml",
+    "setup.py",
+    "build.gradle",
+    "pom.xml",
+];
+
+/// The temporary folders.
+pub fn temp_folders() -> Vec<PathBuf> {
+    let own = std::env::var_os("TMPDIR").filter(|d| !d.is_empty());
+    ["/tmp", "/var/tmp"]
+        .into_iter()
+        .map(PathBuf::from)
+        .chain(own.map(PathBuf::from))
+        .collect()
+}
+
+/// Whether `dir` holds a project file.
+pub fn is_project(dir: &Path) -> bool {
+    PROJECT_FILES.iter().any(|f| dir.join(f).is_file())
+}
+
+/// Whether a recent file is one nobody looks for again: in a temporary, hidden, build or
+/// package folder, or made by a program for itself.
+pub fn clutter(path: &Path, temps: &[PathBuf], project: impl Fn(&Path) -> bool) -> bool {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    let ending = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    if name.ends_with('~') || MADE.iter().any(|m| ending.eq_ignore_ascii_case(m)) {
+        return true;
+    }
+    if under_any(path, temps) {
+        return true;
+    }
+    path.ancestors().skip(1).any(|dir| {
+        let Some(name) = dir.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        name.starts_with('.')
+            || super::index::SKIP_DIRS.contains(&name)
+            || (matches!(name, "target" | "build") && dir.parent().is_some_and(&project))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temporary_hidden_and_build_files_are_clutter_and_work_files_are_not() {
+        let temps = [PathBuf::from("/tmp")];
+        let is = |p: &str| clutter(Path::new(p), &temps, |d| d == Path::new("/h/app"));
+        for path in [
+            "/tmp/a.txt",
+            "/h/.cache/a.txt",
+            "/h/x/node_modules/a.js",
+            "/h/x/__pycache__/a.py",
+            "/h/app/target/a.txt",
+            "/h/app/build/sub/a.txt",
+            "/h/a.o",
+            "/h/a.LOCK",
+            "/h/notes.txt~",
+            "/h/film.mkv.part",
+        ] {
+            assert!(is(path), "{path}");
+        }
+        for path in [
+            "/h/notes.txt",
+            "/h/.profile",
+            "/h/house/build/plan.pdf",
+            "/h/target/list.ods",
+            "/h/app/src/a.rs",
+        ] {
+            assert!(!is(path), "{path}");
+        }
+    }
 
     fn bm(href: &str, time: &str) -> String {
         format!(

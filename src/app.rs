@@ -32,6 +32,8 @@ use crate::thumb_image::{PanePicture, Thumb};
 use crate::thumbnails::{ThumbSize, Want};
 use crate::view;
 
+mod start_page;
+
 pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-sextant";
 /// Where the panel's top edge sits below the top of the screen.
 const PANEL_TOP: i32 = 140;
@@ -102,6 +104,9 @@ pub enum Message {
     /// Takes back what the line with Undo is about.
     Undo,
     /// The time to undo what line number `.0` says is over.
+    ForgetExpired(u64),
+    /// The Delete key: takes a recent search off the list.
+    RemoveSearch,
     NoticeExpired(u64),
     /// The time to undo the history cleared from Settings, clearing number `.0`, is over.
     ClearExpired(u64),
@@ -199,6 +204,12 @@ type PaneJob = Box<dyn FnOnce() -> crate::pane::Extra + Send>;
 
 pub struct Sextant {
     core: Core,
+    windows: crate::providers::windows::Handle,
+    /// The rows that lead this show's list before typing: a sign-in or Super key hint.
+    offers: Vec<Item>,
+    /// Searches and picks are about to be forgotten; the number of the wait.
+    forgetting: Option<u64>,
+    forget_n: u64,
     /// When the app list was last read, to notice new or removed apps.
     apps_read_at: std::time::SystemTime,
     /// A permanent, invisible 1×1 surface; see [`anchor_surface`].
@@ -351,12 +362,6 @@ impl Sextant {
         ) {
             self.results = vec![crate::providers::actions::super_offer()];
         }
-        // Last time's recent files now, this time's when the worker has read the list.
-        let saved = if self.engine.enabled(ProviderId::Files) {
-            self.files.recent()
-        } else {
-            Vec::new()
-        };
         self.file_search += 1;
         let recent = only
             .is_none()
@@ -367,12 +372,16 @@ impl Sextant {
             && (self.engine.enabled(ProviderId::Contacts)
                 || self.engine.enabled(ProviderId::Calendar)))
         .then(|| crate::accounts::sign_in_row(&stuck));
-        self.results = first_rows(std::mem::take(&mut self.results), saved, sign_in);
+        let hints = std::mem::take(&mut self.results);
+        self.offers = sign_in.into_iter().chain(hints).collect();
+        // Before the kept text comes back: the recent files of the last read are listed now.
+        self.results = self.untyped_rows().unwrap_or_default();
         let kept =
             still_kept(self.kept.take(), std::time::Instant::now()).filter(|_| only.is_none());
         if let Some(row) = only {
             self.results = vec![row];
         }
+        self.selected = default_selection(&self.results);
         self.list_top = 0;
         self.clicked = None;
         self.pane.reset();
@@ -471,6 +480,11 @@ impl Sextant {
         self.selected = default
             .and_then(|k| self.results.iter().position(|i| i.key == k))
             .unwrap_or(0);
+        self.offers.clear();
+        if let Some(rows) = self.untyped_rows() {
+            self.results = rows;
+            self.selected = default_selection(&self.results);
+        }
         self.list_top = 0;
         self.clicked = None;
         self.moved = false;
@@ -715,6 +729,9 @@ impl Sextant {
         if held.is_empty() {
             return;
         }
+        for text in held.searches() {
+            self.history.remove(text);
+        }
         held.delete(
             |key| self.clip.time_of(key),
             |key| {
@@ -844,6 +861,7 @@ impl Application for Sextant {
         let clip = clipboard.controls();
         let windows = crate::providers::windows::Windows::start();
         let running = Programs::new(windows.handle());
+        let window_list = windows.handle();
         let programs = running.reader();
         let commands = commands::Store::load(commands::Store::default_path());
         crate::superkey::ask_once_in_background();
@@ -879,6 +897,10 @@ impl Application for Sextant {
         let thumbs = start_thumbnails();
         let mut app = Sextant {
             core,
+            windows: window_list,
+            offers: Vec::new(),
+            forgetting: None,
+            forget_n: 0,
             anchor,
             surface: None,
             opening: Default::default(),
@@ -1039,6 +1061,30 @@ impl Sextant {
                 });
                 Task::batch([listed, later])
             }
+            Message::Control(Command::Forget) => {
+                log("forgetting searches and picks");
+                self.forget_n += 1;
+                let n = self.forget_n;
+                self.forgetting = Some(n);
+                let listed = self.relist();
+                let later = cosmic::task::future(async move {
+                    tokio::time::sleep(CLEAR_HELD_FOR).await;
+                    Message::ForgetExpired(n)
+                });
+                Task::batch([listed, later])
+            }
+            Message::Control(Command::UndoForget) => {
+                self.forgetting = None;
+                self.relist()
+            }
+            Message::ForgetExpired(n) => {
+                if self.forgetting == Some(n) {
+                    self.forgetting = None;
+                    self.history.clear();
+                    self.engine.memory().forget();
+                }
+                Task::none()
+            }
             Message::Control(Command::UndoClear) => {
                 self.clearing = Held::default();
                 self.relist()
@@ -1136,6 +1182,17 @@ impl Sextant {
                 let command = command.to_string();
                 self.remove_selected(|held| held.command(&command))
             }
+            Message::RemoveSearch | Message::ClipDelete
+                if self.open_with.is_none()
+                    && self
+                        .results
+                        .get(self.selected)
+                        .is_some_and(|i| i.kind == Kind::Search) =>
+            {
+                let text = self.results[self.selected].title.clone();
+                self.remove_selected(|held| held.search(&text))
+            }
+            Message::RemoveSearch => Task::none(),
             Message::ProgramsRead => {
                 if self.surface.is_some() && self.ai.is_none() {
                     let rows = self.engine.query_one(ProviderId::Programs, &self.query);
@@ -1343,6 +1400,7 @@ impl Sextant {
                 };
                 let text = ai.text.trim().to_string();
                 self.history.push(&self.query);
+                self.engine.memory().asked(&self.query);
                 Task::batch([run(Outcome::Copy(text), None), self.hide()])
             }
             Message::Activate
@@ -1432,6 +1490,19 @@ impl Sextant {
                     }
                 }
             }
+            // The list before typing is not reordered in view: a fresh read of the recent
+            // files goes in before the first frame, or where no file is listed yet.
+            Message::LateFiles(n, _) if n == self.file_search && self.surface.is_some() => {
+                self.files_due = None;
+                let listed = self.results.iter().any(|i| i.kind == Kind::File);
+                if (self.pending_show.is_some() || !listed && !self.moved)
+                    && let Some(rows) = self.untyped_rows()
+                {
+                    self.results = rows;
+                    self.selected = default_selection(&self.results);
+                }
+                Task::none()
+            }
             Message::LateFiles(n, items) | Message::LateResults(n, items)
                 if n == self.file_search
                     && self.files_due == Some(n)
@@ -1443,12 +1514,6 @@ impl Sextant {
                 if let Some(items) = items.filter(|_| self.surface.is_some()) {
                     self.merge_late_rows(ProviderId::Files, items);
                 }
-                Task::none()
-            }
-            Message::LateFiles(n, Some(items))
-                if n == self.file_search && self.surface.is_some() =>
-            {
-                self.merge_late_rows(ProviderId::Files, items);
                 Task::none()
             }
             Message::LateResults(n, Some(items))
@@ -1554,6 +1619,13 @@ impl Sextant {
                     }
                     if !self.query.is_empty() {
                         return self.refresh();
+                    }
+                    if self.surface.is_some()
+                        && !self.moved
+                        && let Some(rows) = self.untyped_rows()
+                    {
+                        self.results = rows;
+                        self.selected = default_selection(&self.results);
                     }
                 }
                 Task::none()
@@ -1931,16 +2003,24 @@ impl Sextant {
             Some(choosing) => &choosing.back.results,
             None => &self.results,
         };
-        let heights = layout::entries(rows).into_iter().map(layout::entry_height);
+        let heights = self.entries_of(rows).into_iter().map(layout::entry_height);
         if self.empty_note().is_some() {
             return layout::AI_LIST_HEIGHT;
         }
         layout::list_height(&heights.collect::<Vec<_>>())
     }
 
+    fn entries_of(&self, rows: &[Item]) -> Vec<Entry> {
+        if self.headerless() {
+            layout::rows_only(rows)
+        } else {
+            layout::entries(rows)
+        }
+    }
+
     /// The list's lines and their heights.
     fn lines(&self) -> (Vec<Entry>, Vec<u32>) {
-        let entries = layout::entries(&self.results);
+        let entries = self.entries_of(&self.results);
         let heights = entries.iter().map(|e| layout::entry_height(*e)).collect();
         (entries, heights)
     }
@@ -2146,6 +2226,7 @@ fn key_message(event: Event, _status: event::Status, _window: window::Id) -> Opt
     };
     match key.as_ref() {
         Key::Named(Named::Escape) if modifiers.is_empty() => Some(Message::Escape),
+        Key::Named(Named::Delete) if modifiers.is_empty() => Some(Message::RemoveSearch),
         Key::Named(Named::ArrowDown) => Some(Message::Move(1)),
         Key::Named(Named::ArrowUp) => Some(Message::Move(-1)),
         Key::Named(Named::PageDown) => Some(Message::Page(1)),
@@ -2548,14 +2629,6 @@ fn merge_late(
         .unwrap_or(0);
 }
 
-/// The rows a fresh show starts with: the sign-in row, then whatever hint is
-/// due, then the saved recent files, grouped.
-fn first_rows(offer: Vec<Item>, saved: Vec<Item>, sign_in: Option<Item>) -> Vec<Item> {
-    let mut rows: Vec<Item> = sign_in.into_iter().chain(offer).collect();
-    rows.extend(saved);
-    layout::group(rows)
-}
-
 /// Whether the file provider is asked for `text`: one letter matches most of
 /// home, so it waits for a second; nothing typed lists the recent files.
 fn wants_file_rows(text: &str) -> bool {
@@ -2925,29 +2998,6 @@ mod tests {
             0,
         );
         assert_eq!(results[selected].key, "/c");
-    }
-
-    #[test]
-    fn a_show_draws_the_saved_recent_files_with_the_other_first_rows() {
-        let keys = |rows: &[Item]| rows.iter().map(|i| i.key.clone()).collect::<Vec<_>>();
-        let hint = Item {
-            key: "hint".into(),
-            provider: ProviderId::Actions,
-            ..row(Kind::Action)
-        };
-        let sign_in = Item {
-            key: "sign-in".into(),
-            provider: ProviderId::Contacts,
-            ..row(Kind::Contact)
-        };
-        let saved = vec![files_row("/a"), files_row("/b")];
-        assert_eq!(keys(&first_rows(vec![], saved.clone(), None)), ["/a", "/b"]);
-        assert_eq!(
-            keys(&first_rows(vec![hint.clone()], vec![], None)),
-            ["hint"]
-        );
-        let all = first_rows(vec![hint], saved, Some(sign_in));
-        assert_eq!(keys(&all), ["sign-in", "hint", "/a", "/b"]);
     }
 
     #[test]
