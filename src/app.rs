@@ -24,7 +24,7 @@ use crate::open_with::{OpenWith, Search};
 use crate::panel_area::PanelArea;
 use crate::providers::commands::{self, Commands};
 use crate::providers::examples;
-use crate::providers::files::Files;
+use crate::providers::files::{self, Files};
 use crate::providers::programs::{self, Programs};
 use crate::providers::{Item, Kind, Outcome, Provider, ProviderId, apps::Apps};
 use crate::removal::Held;
@@ -1820,6 +1820,21 @@ impl Sextant {
         Task::batch(tasks)
     }
 
+    /// The heading over the file rows of a typed search.
+    fn files_heading(&self) -> String {
+        let (_, text) = crate::engine::scope(&self.query, self.mode);
+        let listed = if text.trim().is_empty() {
+            0
+        } else {
+            let files = self
+                .results
+                .iter()
+                .filter(|i| i.provider == ProviderId::Files);
+            files.count()
+        };
+        layout::files_heading(listed, self.files.found(), files::DATED)
+    }
+
     /// The panel's height for what is listed now.
     fn panel_height(&self) -> u32 {
         layout::panel_height(self.list_area())
@@ -1996,6 +2011,7 @@ impl Sextant {
                 chosen(&self.results, self.selected, self.moved).unwrap_or(usize::MAX),
                 &self.query,
                 &self.found_thumbs,
+                &self.files_heading(),
             );
             // The pane is drawn for the row it was last filled for, which
             // may be a row no longer listed, until the frame after the list

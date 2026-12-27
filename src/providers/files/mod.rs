@@ -11,6 +11,7 @@ pub mod index;
 pub mod recent;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -25,9 +26,9 @@ use crate::ipc::log;
 use index::{Hit, Index, class, fold};
 
 /// Rows a file search adds at most.
-const LIMIT: usize = 20;
-/// Matches whose change time is read, to put the newest first.
-const DATED: usize = 2000;
+pub const LIMIT: usize = 20;
+/// Matches whose change time is read, to put the newest first; more are not counted either.
+pub const DATED: usize = 2000;
 /// A rescan starts when the launcher opens and the index is older than this.
 const STALE: Duration = Duration::from_secs(5 * 60);
 /// And at the latest after this long, open or not.
@@ -52,6 +53,8 @@ pub struct Files {
     /// The recent-file rows from the last time the worker read the list, so a
     /// show has rows to draw before the worker answers.
     recent: Arc<Mutex<Vec<Item>>>,
+    /// How many files matched the last search answered, at most [`DATED`].
+    found: Arc<AtomicUsize>,
 }
 
 /// The kind of result a file is, for its icon and its `kind:` filter.
@@ -183,9 +186,11 @@ impl Files {
                 .spawn(move || scan_loop(root, shared, kicks))
                 .expect("spawn the file scanner");
         }
+        let found = Arc::new(AtomicUsize::new(0));
+        let counted = found.clone();
         std::thread::Builder::new()
             .name("sextant-files-search".into())
-            .spawn(move || search_loop(root, shared, incoming))
+            .spawn(move || search_loop(root, shared, incoming, counted))
             .expect("spawn the file search");
         let recent = Arc::new(Mutex::new(Vec::new()));
         let (recent_requests, recent_incoming) = channel();
@@ -201,6 +206,7 @@ impl Files {
             kick,
             recent_requests,
             recent,
+            found,
         }
     }
 
@@ -218,6 +224,11 @@ impl Files {
             reply,
         });
         rx
+    }
+
+    /// How many files matched the last search answered.
+    pub fn found(&self) -> usize {
+        self.found.load(Ordering::Relaxed)
     }
 
     /// The recent-file rows as the worker last read them; empty until it has.
@@ -270,7 +281,12 @@ fn scan_loop(root: PathBuf, shared: Shared, kicks: Receiver<()>) {
     }
 }
 
-fn search_loop(root: PathBuf, shared: Shared, incoming: Receiver<Request>) {
+fn search_loop(
+    root: PathBuf,
+    shared: Shared,
+    incoming: Receiver<Request>,
+    found: Arc<AtomicUsize>,
+) {
     while let Ok(mut req) = incoming.recv() {
         // Only the newest query matters; older ones are dropped unanswered.
         while let Ok(newer) = incoming.try_recv() {
@@ -284,6 +300,8 @@ fn search_loop(root: PathBuf, shared: Shared, incoming: Receiver<Request>) {
             Some(ix) => ix.search(&req.query, DATED),
             None => plocate(&req.query, &root),
         };
+        // Stored before the rows go out, so the two arrive together.
+        found.store(hits.len(), Ordering::Relaxed);
         let hits = newest_first(&req.query, hits, |p| {
             std::fs::metadata(p).and_then(|m| m.modified()).ok()
         });

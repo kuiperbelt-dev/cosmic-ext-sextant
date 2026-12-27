@@ -15,7 +15,7 @@ use cosmic::{Element, Theme};
 
 use crate::app::Message;
 use crate::engine::Mode;
-use crate::layout::{self, Entry, RowKey};
+use crate::layout::{self, Entry, RowKey, Section};
 use crate::providers::{Item, Kind, Preview};
 use crate::thumb_image::Thumb;
 
@@ -651,6 +651,7 @@ pub fn list<'a>(
     selected: usize,
     query: &'a str,
     thumbs: &'a Thumbs,
+    files_heading: &str,
 ) -> Element<'a, Message> {
     let mut column = widget::Column::new();
     let mut used = 0;
@@ -662,6 +663,7 @@ pub fn list<'a>(
         }
         used += line;
         column = column.push(match *entry {
+            Entry::Header(Section::Files) => header(pal, files_heading),
             Entry::Header(section) => header(pal, section.label()),
             Entry::Row(i) => {
                 let item = &results[i];

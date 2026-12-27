@@ -126,6 +126,17 @@ impl Section {
     }
 }
 
+/// The Files heading: how many are listed of how many match, when not all are. `found` stops
+/// counting at `most`.
+pub fn files_heading(listed: usize, found: usize, most: usize) -> String {
+    let label = Section::Files.label();
+    if found <= listed || listed == 0 {
+        return label.to_string();
+    }
+    let plus = if found >= most { "+" } else { "" };
+    format!("{label} · {listed} of {found}{plus}")
+}
+
 /// The section a row is listed under; answers stand alone, first.
 pub fn section(kind: Kind) -> Option<Section> {
     match kind {
@@ -614,6 +625,15 @@ mod tests {
 
     fn titles(items: &[Item]) -> Vec<&str> {
         items.iter().map(|i| i.title.as_str()).collect()
+    }
+
+    #[test]
+    fn the_files_heading_says_when_more_match_than_are_listed() {
+        assert_eq!(files_heading(20, 400, 2000), "Files · 20 of 400");
+        assert_eq!(files_heading(20, 2000, 2000), "Files · 20 of 2000+");
+        assert_eq!(files_heading(7, 7, 2000), "Files");
+        // Nothing matched as a file: the rows there are pasted paths.
+        assert_eq!(files_heading(0, 400, 2000), "Files");
     }
 
     #[test]
