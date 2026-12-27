@@ -51,6 +51,9 @@ pub struct Calendar {
 }
 
 fn clock(h: u32, m: u32, meridiem: bool) -> String {
+    if crate::desktop_clock::military() {
+        return format!("{h:02}:{m:02}");
+    }
     let h12 = match h % 12 {
         0 => 12,
         h => h,

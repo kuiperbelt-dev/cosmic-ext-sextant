@@ -327,6 +327,7 @@ impl Sextant {
         } else {
             Task::none()
         };
+        crate::desktop_clock::refresh(&crate::superkey::config_home());
         let id = window::Id::unique();
         self.surface = Some(id);
         self.pending_show = Some(sent_us);

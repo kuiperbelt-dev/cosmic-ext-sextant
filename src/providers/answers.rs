@@ -9,6 +9,7 @@ use cosmic::widget::icon;
 use sextant_answers::{Answer, Calculator, Eval, Rates, time_answer};
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
+use crate::desktop_clock;
 use crate::ipc::log;
 
 const ECB_URL: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
@@ -137,7 +138,8 @@ impl Provider for Answers {
         let query = query.trim();
         let mut pending = self.slow.pending.lock().unwrap();
         *pending = None;
-        if let Some(a) = time_answer(query, chrono::Utc::now(), local_zone()) {
+        if let Some(mut a) = time_answer(query, chrono::Utc::now(), local_zone()) {
+            a.value = desktop_clock::on_clock(&a.value, desktop_clock::military());
             return vec![answer_item(query, a, Some(self.clock_icon.clone()))];
         }
         match self.calc.evaluate_within(query, INLINE_BUDGET) {
