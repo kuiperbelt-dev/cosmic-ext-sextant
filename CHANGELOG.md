@@ -17,6 +17,8 @@
 - Among equally good file matches the last changed comes first, and file rows show a date.
 - File names are found with or without their accents.
 - "force quit" and "end task" work like "kill", "close" like "quit".
+- A temperature typed alone, like "72f", is converted to the other scale.
+- Unit conversions show two decimals.
 - When more files match than are listed, the Files heading says how many.
 - A program that stays open after "quit" is brought to the front after a second, where it may be asking to save.
 - "Your own API key" works with the address box left empty: the grayed address is used.

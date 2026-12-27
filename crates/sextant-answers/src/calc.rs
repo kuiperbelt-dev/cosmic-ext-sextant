@@ -5,6 +5,7 @@ use std::time::Duration;
 use calc_engine::{Context, ErrorKind, Kind, Locale, Options, Rates, evaluate};
 
 use crate::Answer;
+use crate::related::connector;
 
 /// Longest a single evaluation may run. Evaluation happens on the UI thread per keystroke.
 const EVAL_BUDGET: Duration = Duration::from_millis(2);
@@ -71,7 +72,9 @@ impl Calculator {
         {
             return Eval::NotAnswer;
         }
-        let input = self.give_a_target(trimmed);
+        let temperature = temperature_query(trimmed);
+        let lone = temperature.as_ref().is_some_and(|t| t.1);
+        let input = temperature.map_or_else(|| self.give_a_target(trimmed), |t| t.0);
         let mut context = self.context.clone();
         let mut options = context.options().clone();
         options.time_limit = Some(budget);
@@ -96,7 +99,11 @@ impl Calculator {
             Err(e) if e.kind == ErrorKind::NoRates => return Eval::NoRates,
             Err(_) => return Eval::NotAnswer,
         };
-        let value = answer.text;
+        let value = if answer.kind == Kind::Quantity && connector(&input).is_some() {
+            two_decimals(&answer.text)
+        } else {
+            answer.text
+        };
         if value.is_empty()
             || value.len() > MAX_RESULT_LEN
             || value.eq_ignore_ascii_case(&input)
@@ -104,7 +111,10 @@ impl Calculator {
         {
             return Eval::NotAnswer;
         }
-        let detail = answer.rates_date.map(|d| format!("ECB rates from {d}"));
+        let detail = answer
+            .rates_date
+            .map(|d| format!("ECB rates from {d}"))
+            .or_else(|| lone.then(|| "Unit conversion".to_string()));
         Eval::Answer(Answer { value, detail })
     }
 
@@ -119,6 +129,74 @@ impl Calculator {
             }
             _ => query.to_string(),
         }
+    }
+}
+
+/// A temperature's number and scale: `-5` and "C" of "-5 °c".
+fn temperature(text: &str) -> Option<(&str, &'static str)> {
+    // Capitals go to the engine, since "f" and "c" are also the farad and the speed of light.
+    const SCALES: [(&str, &str); 6] = [
+        ("fahrenheit", "F"),
+        ("celsius", "C"),
+        ("°f", "F"),
+        ("°c", "C"),
+        ("f", "F"),
+        ("c", "C"),
+    ];
+    SCALES.iter().find_map(|&(suffix, scale)| {
+        let number = text.strip_suffix(suffix)?.trim_end();
+        let plain = number.strip_prefix('-').unwrap_or(number);
+        (plain.starts_with(|c: char| c.is_ascii_digit()) && plain.parse::<f64>().is_ok())
+            .then_some((number, scale))
+    })
+}
+
+/// A temperature typed alone ("72f") as a conversion to the other scale, and one asked for in
+/// small letters ("70 f to c") as the engine reads it. True when it was alone.
+fn temperature_query(query: &str) -> Option<(String, bool)> {
+    let lower = query.to_lowercase();
+    let Some(at) = connector(&lower) else {
+        let (number, from) = temperature(&lower)?;
+        let to = if from == "F" { "C" } else { "F" };
+        return Some((format!("{number} {from} to {to}"), true));
+    };
+    let (number, from) = temperature(lower[..at].trim())?;
+    // Past the " to " itself, one word.
+    let mut words = lower[at..].split_whitespace().skip(1);
+    let (word, None) = (words.next()?, words.next()) else {
+        return None;
+    };
+    let to = match word {
+        "f" | "°f" => "F",
+        "c" | "°c" => "C",
+        _ => return None,
+    };
+    Some((format!("{number} {from} to {to}"), false))
+}
+
+/// A converted quantity with no more than two decimals. One below 1 keeps its digits, which
+/// are all it has to show.
+fn two_decimals(text: &str) -> String {
+    let start = text
+        .find(|c: char| c.is_ascii_digit() || c == '-')
+        .unwrap_or(0);
+    let (before, from) = text.split_at(start);
+    let end = from
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .unwrap_or(from.len());
+    let (number, after) = from.split_at(end);
+    let long = number.split_once('.').is_some_and(|(_, d)| d.len() > 2);
+    // "1.2345e-7" is written that way for a reason.
+    let exponent = after
+        .strip_prefix(['e', 'E'])
+        .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+'));
+    match number.parse::<f64>() {
+        Ok(v) if long && !exponent && v.abs() >= 1.0 => {
+            let rounded = format!("{v:.2}");
+            let rounded = rounded.trim_end_matches('0').trim_end_matches('.');
+            format!("{before}{rounded}{after}")
+        }
+        _ => text.to_string(),
     }
 }
 
@@ -199,6 +277,32 @@ mod tests {
         c
     }
 
+    #[test]
+    fn a_temperature_alone_converts_to_the_other_scale() {
+        assert_eq!(value("72f").as_deref(), Some("22.22 °C"));
+        assert_eq!(value("72 °F").as_deref(), Some("22.22 °C"));
+        assert_eq!(value("-40c").as_deref(), Some("-40 °F"));
+        assert_eq!(value("20 celsius").as_deref(), Some("68 °F"));
+        assert_eq!(value("70 f to c").as_deref(), Some("21.11 °C"));
+        assert_eq!(temperature_query("12+3c"), None);
+        assert_eq!(temperature_query("pdf"), None);
+    }
+
+    #[test]
+    fn a_conversion_shows_two_decimals_and_a_small_one_keeps_its_digits() {
+        assert_eq!(value("180 lbs to kg").as_deref(), Some("81.65 kg"));
+        assert_eq!(value("5 miles in km").as_deref(), Some("8.05 km"));
+        assert_eq!(two_decimals("0.000621371 mi"), "0.000621371 mi");
+        assert_eq!(
+            two_decimals("approx. 12.8571 stones"),
+            "approx. 12.86 stones"
+        );
+        assert_eq!(two_decimals("2.001 m"), "2 m");
+        assert_eq!(two_decimals("1.23457e-7 km"), "1.23457e-7 km");
+        // Arithmetic is not a conversion.
+        assert_eq!(value("1/8").as_deref(), Some("0.125"));
+    }
+
     /// Generous budget so a loaded machine cannot fail a correctness test.
     const PATIENT: Duration = Duration::from_secs(5);
 
@@ -241,14 +345,14 @@ mod tests {
 
     #[test]
     fn unit_conversions() {
-        assert_eq!(value("5 miles in km").as_deref(), Some("8.04672 km"));
-        assert_eq!(value("32 ft to meters").as_deref(), Some("9.7536 meters"));
+        assert_eq!(value("5 miles in km").as_deref(), Some("8.05 km"));
+        assert_eq!(value("32 ft to meters").as_deref(), Some("9.75 meters"));
         assert_eq!(value("340K in F").as_deref(), Some("152.33 °F"));
     }
 
     #[test]
     fn approximate_results_round_to_six_digits_without_the_prefix() {
-        assert_eq!(value("98.8 F to C").as_deref(), Some("37.1111 °C"));
+        assert_eq!(value("98.8 F to C").as_deref(), Some("37.11 °C"));
         assert_eq!(value("1/3").as_deref(), Some("0.333333"));
     }
 
@@ -257,10 +361,7 @@ mod tests {
         let a = answer("100 usd to eur").unwrap();
         assert_eq!(a.value, "90.91 EUR");
         assert_eq!(a.detail.as_deref(), Some("ECB rates from 2026-12-17"));
-        assert_eq!(
-            value("300 krone in euros").as_deref(),
-            Some("40.2145 euros")
-        );
+        assert_eq!(value("300 krone in euros").as_deref(), Some("40.21 euros"));
         assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));
     }

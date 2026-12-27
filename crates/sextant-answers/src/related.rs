@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn a_length_reads_in_other_lengths_but_not_the_answer_or_the_input() {
         let c = Calculator::new();
-        let got = c.related("5 miles in km", "8.04672 km", 3, BUDGET);
+        let got = c.related("5 miles in km", "8.05 km", 3, BUDGET);
         assert_eq!(got, ["8046.72 m", "26400 ft", "8800 yd"]);
     }
 
@@ -118,8 +118,8 @@ mod tests {
             panic!("{query:?} gave no answer");
         };
         let answer = answer.value;
-        assert_eq!(answer, "37.7778 celsius");
-        assert_eq!(c.related(query, &answer, 3, BUDGET), ["310.928 kelvin"]);
+        assert_eq!(answer, "37.78 celsius");
+        assert_eq!(c.related(query, &answer, 3, BUDGET), ["310.93 kelvin"]);
     }
 
     #[test]
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn a_quantity_typed_without_a_space_is_not_shown_back() {
         let c = Calculator::new();
-        let got = c.related("5mi in km", "8.04672 km", 3, BUDGET);
+        let got = c.related("5mi in km", "8.05 km", 3, BUDGET);
         assert_eq!(got, ["8046.72 m", "26400 ft", "8800 yd"]);
     }
 
@@ -165,7 +165,7 @@ mod tests {
         let c = Calculator::new();
         // Time for the family's lead unit (km, the answer, left out) and one more.
         let mut evaluations = 0;
-        let got = c.related_in("5 miles in km", "8.04672 km", 3, || {
+        let got = c.related_in("5 miles in km", "8.05 km", 3, || {
             evaluations += 1;
             (evaluations <= 2).then_some(BUDGET)
         });
@@ -184,7 +184,7 @@ mod tests {
     fn no_time_no_rows() {
         let c = Calculator::new();
         assert!(
-            c.related("5 miles in km", "8.04672 km", 3, Duration::ZERO)
+            c.related("5 miles in km", "8.05 km", 3, Duration::ZERO)
                 .is_empty()
         );
     }
