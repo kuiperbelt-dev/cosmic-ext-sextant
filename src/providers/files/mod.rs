@@ -463,7 +463,7 @@ pub fn reveal(item: &Item) -> Outcome {
 
 /// A file's size, or that it is a folder, and how long ago it changed, for
 /// the pane. Reads the disk: call it off the UI thread.
-pub fn metadata_facts(path: &Path, now_ms: i64) -> Vec<(String, String)> {
+pub fn metadata_facts(path: &Path) -> Vec<(String, String)> {
     let Ok(meta) = std::fs::metadata(path) else {
         return Vec::new();
     };
@@ -475,13 +475,9 @@ pub fn metadata_facts(path: &Path, now_ms: i64) -> Vec<(String, String)> {
             crate::clipboard::format_bytes(meta.len()),
         )
     }];
-    let changed = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-    if let Some(t) = changed {
-        let at = crate::clipboard::ago(now_ms, t.as_millis() as i64);
-        facts.push(("Modified".to_string(), at));
+    // The same words as the date in the file's row.
+    if let Some(changed) = row_date(path) {
+        facts.push(("Modified".to_string(), changed));
     }
     facts
 }
@@ -544,20 +540,20 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("five.txt");
         std::fs::write(&file, "hello").unwrap();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as i64;
-        let facts = metadata_facts(&file, now);
-        let dir_facts = metadata_facts(&dir, now + 2 * 3_600_000);
+        let folder = std::fs::File::open(&dir).unwrap();
+        // Noon UTC, the same day in every zone near it.
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_747_483_200);
+        folder.set_modified(then).unwrap();
+        let facts = metadata_facts(&file);
+        let dir_facts = metadata_facts(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let pair = |l: &str, v: &str| (l.to_string(), v.to_string());
-        assert_eq!(facts, [pair("Size", "5 B"), pair("Modified", "just now")]);
+        assert_eq!(facts, [pair("Size", "5 B"), pair("Modified", "Today")]);
         assert_eq!(
             dir_facts,
-            [pair("Kind", "Folder"), pair("Modified", "2 h ago")]
+            [pair("Kind", "Folder"), pair("Modified", "May 17, 2025")]
         );
-        assert!(metadata_facts(&dir, now).is_empty());
+        assert!(metadata_facts(&dir).is_empty());
     }
 
     #[test]

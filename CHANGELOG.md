@@ -18,6 +18,7 @@
 - File names are found with or without their accents.
 - "force quit" and "end task" work like "kill", "close" like "quit".
 - Times follow the desktop's 12-hour or 24-hour clock.
+- A file's "Modified" line gives the date, as its row does.
 - A temperature typed alone, like "72f", is converted to the other scale.
 - Unit conversions show two decimals.
 - When more files match than are listed, the Files heading says how many.

@@ -1680,11 +1680,7 @@ impl Sextant {
         let more: Option<PaneJob> = if crate::providers::paths::is_file_row(item) {
             let path = std::path::PathBuf::from(&item.key);
             Some(Box::new(move || {
-                let now_ms = (now_us() / 1000) as i64;
-                (
-                    Vec::new(),
-                    crate::providers::files::metadata_facts(&path, now_ms),
-                )
+                (Vec::new(), crate::providers::files::metadata_facts(&path))
             }))
         } else if item.kind == Kind::Answer {
             let slow = self.slow_answers.clone();
