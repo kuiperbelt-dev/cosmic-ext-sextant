@@ -63,7 +63,7 @@ EOF
 
 export WORK BIN
 say "starting a private Evolution Data Server"
-dbus-run-session -- bash -c '
+dbus-run-session --config-file="$PWD/tools/bus.conf" -- bash -c '
 set -e
 for p in evolution-source-registry evolution-addressbook-factory evolution-calendar-factory; do
     /usr/libexec/$p >"$WORK/$p.log" 2>&1 &

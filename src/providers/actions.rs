@@ -137,7 +137,7 @@ const SYSTEM: &[Action] = &[
         title: "Toggle Do Not Disturb",
         subtitle: "Notifications",
         keywords: &["dnd", "do not disturb", "quiet", "notifications", "focus"],
-        icon: "notifications-disabled",
+        icon: "notification-disabled-symbolic",
         run: Run::Toggle("com.system76.CosmicNotifications", 1, "do_not_disturb"),
     },
     Action {
