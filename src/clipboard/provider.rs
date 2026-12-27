@@ -303,6 +303,7 @@ fn item(e: &Entry, score: u32, now: i64) -> Item {
         icon: Some(icon::from_name(icon_name).size(32).handle()),
         score,
         kind: Kind::Clip,
+        date: None,
     }
 }
 

@@ -70,6 +70,7 @@ fn answer_item(query: &str, answer: Answer, icon: Option<icon::Handle>) -> Item 
         icon,
         score: 0,
         kind: Kind::Answer,
+        date: None,
     }
 }
 
@@ -84,6 +85,7 @@ fn no_rates_item(icon: Option<icon::Handle>) -> Item {
         icon,
         score: 0,
         kind: Kind::Answer,
+        date: None,
     }
 }
 

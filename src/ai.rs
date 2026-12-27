@@ -400,6 +400,7 @@ impl crate::providers::Provider for AskRow {
             icon: Some(self.icon.clone()),
             score: 0,
             kind: crate::providers::Kind::Ask,
+            date: None,
         }]
     }
 

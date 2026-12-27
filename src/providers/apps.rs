@@ -191,6 +191,7 @@ impl Apps {
             icon: self.icons[i].clone(),
             score,
             kind: Kind::App,
+            date: None,
         }
     }
 

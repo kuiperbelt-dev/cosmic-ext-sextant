@@ -70,6 +70,8 @@ pub struct Item {
     /// Match quality from the provider; the engine adds frecency.
     pub score: u32,
     pub kind: Kind,
+    /// When a file was last changed, as its row shows it.
+    pub date: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

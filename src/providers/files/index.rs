@@ -272,6 +272,14 @@ impl Index {
 /// word boundary; folders a little ahead of files, shallower and shorter names
 /// break ties.
 pub fn score(name: &[u8], dir: bool, depth: u32, words: &[String]) -> u32 {
+    class(name, dir, words)
+        .saturating_sub(depth.min(20) * 15)
+        .saturating_sub((name.len() as u32).min(200))
+}
+
+/// The part of [`score`] that says how good the match is, without the depth and length that
+/// break ties. Two classes are at least 50 apart.
+pub fn class(name: &[u8], dir: bool, words: &[String]) -> u32 {
     let joined = words.join(" ");
     let stem = name
         .iter()
@@ -295,8 +303,7 @@ pub fn score(name: &[u8], dir: bool, depth: u32, words: &[String]) -> u32 {
     if dir {
         s += 50;
     }
-    s = s.saturating_sub(depth.min(20) * 15);
-    s.saturating_sub((name.len() as u32).min(200))
+    s
 }
 
 #[cfg(test)]

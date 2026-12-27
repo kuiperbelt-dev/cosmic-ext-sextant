@@ -2613,6 +2613,7 @@ mod tests {
             icon: None,
             score: 0,
             kind,
+            date: None,
         }
     }
 

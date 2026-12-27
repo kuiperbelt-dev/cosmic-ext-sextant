@@ -111,6 +111,7 @@ impl Provider for Web {
             icon: Some(self.icon.clone()),
             score: 0,
             kind: Kind::Web,
+            date: None,
         }]
     }
 

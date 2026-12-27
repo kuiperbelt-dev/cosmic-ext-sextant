@@ -140,6 +140,7 @@ impl Paths {
                     icon: Some(self.browser.clone()),
                     score: 0,
                     kind: Kind::Path,
+                    date: None,
                 })
             }
             Target::Path(path) => {
@@ -156,6 +157,7 @@ impl Paths {
                     key: path.to_string_lossy().into_owned(),
                     score: 0,
                     kind: Kind::Path,
+                    date: None,
                 })
             }
         }

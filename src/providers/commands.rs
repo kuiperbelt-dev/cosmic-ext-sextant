@@ -119,6 +119,7 @@ impl Commands {
             icon: Some(self.icon.clone()),
             score,
             kind: Kind::Command,
+            date: None,
         }
     }
 }

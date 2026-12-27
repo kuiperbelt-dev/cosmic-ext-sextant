@@ -32,6 +32,7 @@ pub fn rows() -> Vec<Item> {
         icon: Some(icon::from_name(name).size(32).handle()),
         score: 0,
         kind: Kind::Action,
+        date: None,
     })
     .collect()
 }

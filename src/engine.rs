@@ -351,6 +351,7 @@ mod tests {
                     icon: None,
                     score,
                     kind,
+                    date: None,
                 })
                 .collect()
         }
@@ -673,6 +674,7 @@ mod tests {
             icon: None,
             score,
             kind,
+            date: None,
         };
         let ranked = e.rank(
             vec![
@@ -709,6 +711,7 @@ mod tests {
             icon: None,
             score,
             kind: Kind::File,
+            date: None,
         };
         e.merge_from(
             &mut results,
@@ -742,6 +745,7 @@ mod tests {
                 icon: None,
                 score: 0,
                 kind,
+                date: None,
             };
             e.activate(&item, NOW);
             assert_eq!(e.frecency.boost(&item.key, NOW), 0, "{kind:?}");

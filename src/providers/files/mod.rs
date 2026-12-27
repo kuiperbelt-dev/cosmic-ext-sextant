@@ -13,17 +13,21 @@ pub mod recent;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+use chrono::{Datelike, NaiveDate};
 
 use cosmic::widget::icon;
 use tokio::sync::oneshot;
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
 use crate::ipc::log;
-use index::{Hit, Index, fold};
+use index::{Hit, Index, class, fold};
 
 /// Rows a file search adds at most.
 const LIMIT: usize = 20;
+/// Matches whose change time is read, to put the newest first.
+const DATED: usize = 2000;
 /// A rescan starts when the launcher opens and the index is older than this.
 const STALE: Duration = Duration::from_secs(5 * 60);
 /// And at the latest after this long, open or not.
@@ -87,6 +91,56 @@ pub fn display_dir(path: &Path, home: &Path) -> String {
     }
 }
 
+/// The [`LIMIT`] rows to list: among equally good matches, the last changed first. Matches
+/// by typo keep their order.
+fn newest_first(
+    query: &str,
+    hits: Vec<Hit>,
+    modified: impl Fn(&Path) -> Option<SystemTime>,
+) -> Vec<Hit> {
+    let words: Vec<String> = query.split_whitespace().map(fold).collect();
+    let mut dated = Vec::with_capacity(hits.len());
+    for hit in hits {
+        let name = fold(&hit.name);
+        if !words.iter().all(|w| name.contains(w.as_str())) {
+            dated.push((0, None, hit));
+            continue;
+        }
+        let class = class(name.as_bytes(), hit.dir, &words);
+        dated.push((class, modified(&hit.path), hit));
+    }
+    // Stable, so matches of one class and time, and typo matches, stay as they came.
+    dated.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    dated
+        .into_iter()
+        .take(LIMIT)
+        .enumerate()
+        .map(|(i, (class, _, mut hit))| {
+            // The list sorts by score: the class, less the place within it.
+            if class > 0 {
+                hit.score = class - i as u32;
+            }
+            hit
+        })
+        .collect()
+}
+
+/// A change time as a file row shows it.
+fn date_label(changed: NaiveDate, today: NaiveDate) -> String {
+    match (today - changed).num_days() {
+        0 => "Today".to_string(),
+        1 => "Yesterday".to_string(),
+        _ if changed.year() == today.year() => changed.format("%b %-d").to_string(),
+        _ => changed.format("%b %-d, %Y").to_string(),
+    }
+}
+
+fn row_date(path: &Path) -> Option<String> {
+    let changed = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+    let changed = chrono::DateTime::<chrono::Local>::from(changed).date_naive();
+    Some(date_label(changed, chrono::Local::now().date_naive()))
+}
+
 fn item(hit: Hit, home: &Path) -> Item {
     Item {
         provider: ProviderId::Files,
@@ -100,6 +154,7 @@ fn item(hit: Hit, home: &Path) -> Item {
         title: hit.name,
         score: hit.score,
         kind: Kind::File,
+        date: None,
     }
 }
 
@@ -226,13 +281,21 @@ fn search_loop(root: PathBuf, shared: Shared, incoming: Receiver<Request>) {
         }
         let ix = shared.read().unwrap().clone();
         let hits = match ix {
-            Some(ix) => ix.search(&req.query, LIMIT),
+            Some(ix) => ix.search(&req.query, DATED),
             None => plocate(&req.query, &root),
         };
+        let hits = newest_first(&req.query, hits, |p| {
+            std::fs::metadata(p).and_then(|m| m.modified()).ok()
+        });
         let home = home();
-        let _ = req
-            .reply
-            .send(hits.into_iter().map(|h| item(h, &home)).collect());
+        let rows = hits.into_iter().map(|h| {
+            let date = row_date(&h.path);
+            Item {
+                date,
+                ..item(h, &home)
+            }
+        });
+        let _ = req.reply.send(rows.collect());
     }
 }
 
@@ -282,7 +345,11 @@ fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Item> {
         .filter_map(|(i, (path, dir))| {
             let name = path.file_name()?.to_string_lossy().into_owned();
             let score = (count - i as u32) * crate::frecency::MAX_BOOST_STEP;
-            Some(item(
+            // A network file is not looked at, so it has no date.
+            let date = (!recent::under_any(&path, remote))
+                .then(|| row_date(&path))
+                .flatten();
+            let row = item(
                 Hit {
                     score,
                     path,
@@ -290,7 +357,8 @@ fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Item> {
                     dir,
                 },
                 home,
-            ))
+            );
+            Some(Item { date, ..row })
         })
         .collect()
 }
@@ -404,6 +472,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_last_changed_of_equal_matches_comes_first() {
+        let hit = |name: &str, score: u32| Hit {
+            path: PathBuf::from("/h").join(name),
+            name: name.to_string(),
+            dir: false,
+            score,
+        };
+        let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+        // Longer names score lower, as the index orders them.
+        let hits = vec![
+            hit("Garden plan v1.odt", 1390),
+            hit("Garden plan FINAL.odt", 1388),
+            hit("Garden plan FINAL (2).odt", 1383),
+            hit("Old garden plan.odt", 990),
+        ];
+        let got = newest_first("garden plan", hits, |p| {
+            Some(at(match p.file_name()?.to_str()? {
+                "Garden plan v1.odt" => 10,
+                "Garden plan FINAL.odt" => 20,
+                "Garden plan FINAL (2).odt" => 30,
+                _ => 99,
+            }))
+        });
+        let names: Vec<&str> = got.iter().map(|h| h.name.as_str()).collect();
+        // The one that only contains the words is a weaker match, however new.
+        assert_eq!(
+            names,
+            [
+                "Garden plan FINAL (2).odt",
+                "Garden plan FINAL.odt",
+                "Garden plan v1.odt",
+                "Old garden plan.odt"
+            ]
+        );
+        assert!(got.windows(2).all(|w| w[0].score > w[1].score));
+    }
+
+    #[test]
+    fn a_row_date_is_a_word_for_the_last_two_days_and_a_date_before() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let today = day(2026, 12, 27);
+        assert_eq!(date_label(day(2026, 12, 27), today), "Today");
+        assert_eq!(date_label(day(2026, 12, 26), today), "Yesterday");
+        assert_eq!(date_label(day(2026, 12, 3), today), "Dec 3");
+        assert_eq!(date_label(day(2025, 5, 17), today), "May 17, 2025");
+    }
+
+    #[test]
     fn the_pane_gets_a_file_size_or_says_folder_and_how_old() {
         let dir = std::env::temp_dir().join(format!("sextant-meta-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -465,6 +581,7 @@ mod tests {
             icon: None,
             score: 1,
             kind: Kind::File,
+            date: None,
         }
     }
 

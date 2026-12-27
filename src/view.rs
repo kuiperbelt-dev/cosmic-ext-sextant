@@ -769,6 +769,9 @@ fn row<'a>(
                 .align_x(Alignment::Center),
         )
         .push(text);
+    if let Some(date) = &item.date {
+        line = line.push(widget::text::caption(date.clone()).class(text_color(pal.muted)));
+    }
     if selected && let Some(hint) = layout::enter_hint(item) {
         line = line.push(hint_text(pal, hint));
     }

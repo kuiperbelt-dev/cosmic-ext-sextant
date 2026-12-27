@@ -197,6 +197,7 @@ impl Provider for Windows {
                 icon: w.icon.clone(),
                 score,
                 kind: Kind::Window,
+                date: None,
             });
         }
         items

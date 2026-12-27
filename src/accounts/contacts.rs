@@ -177,6 +177,7 @@ impl Provider for Contacts {
                 icon: Some(self.icon.clone()),
                 score,
                 kind: Kind::Contact,
+                date: None,
             })
             .collect()
     }

@@ -222,6 +222,7 @@ impl Calendar {
                 icon: Some(self.icon.clone()),
                 score,
                 kind: Kind::Event,
+                date: None,
             })
             .collect()
     }

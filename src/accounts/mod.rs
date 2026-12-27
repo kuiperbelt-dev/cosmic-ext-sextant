@@ -35,6 +35,7 @@ pub fn sign_in_row(stuck: &[String]) -> Item {
         ),
         score: 0,
         kind: Kind::Action,
+        date: None,
     }
 }
 

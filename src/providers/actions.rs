@@ -313,6 +313,7 @@ impl Provider for Actions {
                     icon: Some(self.action_icons[i].clone()),
                     score,
                     kind: Kind::Action,
+                    date: None,
                 });
             }
         }
@@ -328,6 +329,7 @@ impl Provider for Actions {
                     icon: Some(self.settings_icon.clone()),
                     score,
                     kind: Kind::Action,
+                    date: None,
                 });
             }
         }
@@ -383,6 +385,7 @@ pub fn super_offer() -> Item {
         icon: Some(icon::from_name(action.icon).size(32).handle()),
         score: 0,
         kind: Kind::Action,
+        date: None,
     }
 }
 
@@ -397,6 +400,7 @@ pub fn ask_setup_row() -> Item {
         icon: Some(icon::from_name("dialog-question").size(32).handle()),
         score: 0,
         kind: Kind::Action,
+        date: None,
     }
 }
 

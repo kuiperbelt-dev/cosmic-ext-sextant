@@ -242,6 +242,7 @@ impl Reader {
             icon: Some(program_icon(&program)),
             score: 0,
             kind: Kind::ForceQuit,
+            date: None,
         })
     }
 
@@ -324,6 +325,7 @@ fn rows(fuzzy: &mut Fuzzy, list: &[Listed], words: &Words) -> Vec<Item> {
                     Verb::Quit => Kind::Quit,
                     Verb::Kill => Kind::ForceQuit,
                 },
+                date: None,
             })
         })
         .collect()

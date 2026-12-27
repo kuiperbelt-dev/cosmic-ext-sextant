@@ -604,6 +604,7 @@ mod tests {
             icon: None,
             score: 0,
             kind,
+            date: None,
         }
     }
 
@@ -1032,6 +1033,7 @@ mod tests {
             icon: None,
             score: 0,
             kind,
+            date: None,
         };
         assert_eq!(enter_hint(&row(Kind::Quit, "a")), Some("Quit"));
         assert_eq!(enter_hint(&row(Kind::ForceQuit, "a")), Some("Force quit"));
