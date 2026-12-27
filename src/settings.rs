@@ -259,7 +259,7 @@ pub async fn check(config: Config, found: Found) -> String {
                 Ok(_) => "No AI tool is selected or installed.".to_string(),
             },
             AiTool::Ollama => "Ollama is not running on this computer, or has no models.".into(),
-            AiTool::Api => "Set the API address and the model first.".into(),
+            AiTool::Api => "Set the model first.".into(),
             _ => "No AI tool is selected or installed.".to_string(),
         };
     };
@@ -1032,7 +1032,7 @@ mod tests {
         };
         assert_eq!(
             block(check(c, f)),
-            "Set the API address and the model first."
+            "Set the model first."
         );
     }
 

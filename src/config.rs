@@ -204,17 +204,23 @@ impl Config {
 
     /// The API settings as typed, whether or not they are complete.
     pub fn api_spec(&self) -> crate::ai::api::Api {
+        let kind = crate::ai::api::Kind::from_id(&self.ai_api_kind);
+        // The grayed address in the empty box is the one in use.
+        let address = match self.ai_api_address.trim() {
+            "" => kind.address_hint(),
+            typed => typed,
+        };
         crate::ai::api::Api {
-            kind: crate::ai::api::Kind::from_id(&self.ai_api_kind),
-            address: self.ai_api_address.trim().to_string(),
+            kind,
+            address: address.to_string(),
             model: self.ai_api_model.trim().to_string(),
         }
     }
 
-    /// The API named in settings; none until it has an address and a model.
+    /// The API named in settings; none until it has a model.
     pub fn api(&self) -> Option<Backend> {
         let api = self.api_spec();
-        (!api.address.is_empty() && !api.model.is_empty()).then_some(Backend::Api(api))
+        (!api.model.is_empty()).then_some(Backend::Api(api))
     }
 
     /// The saved Ollama model when it is installed, else the first installed.
@@ -511,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn the_api_needs_an_address_and_a_model_and_is_never_picked_by_automatic() {
+    fn the_api_needs_a_model_and_is_never_picked_by_automatic() {
         use crate::ai::api::{Api, Kind};
         let mut c = with(AiTool::Api);
         assert_eq!(c.backend(&found(&["claude"], &["a"])), None);
@@ -539,6 +545,19 @@ mod tests {
         assert_eq!(c.backend(&found(&[], &[])), None);
         c.ai_tool = AiTool::Off;
         assert_eq!(c.backend(&found(&["claude"], &[])), None);
+    }
+
+    #[test]
+    fn an_empty_address_box_means_the_address_grayed_in_it() {
+        let mut c = with(AiTool::Api);
+        c.ai_api_model = "m-1".into();
+        let address = |c: &Config| c.api_spec().address;
+        assert_eq!(address(&c), "https://api.openai.com/v1");
+        assert!(c.api().is_some(), "a model is enough to ask");
+        c.ai_api_kind = "anthropic".into();
+        assert_eq!(address(&c), "https://api.anthropic.com");
+        c.ai_api_address = "http://localhost:8080".into();
+        assert_eq!(address(&c), "http://localhost:8080");
     }
 
     #[test]
