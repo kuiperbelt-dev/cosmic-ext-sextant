@@ -39,6 +39,8 @@ pub(super) fn list(windows: &windows::Handle) -> (Vec<Program>, usize) {
 
 /// How long `quit` gives a program before offering to force it.
 const QUIT_WAIT: Duration = Duration::from_secs(5);
+/// How long a window asked to close has before it is brought to the front.
+const SHOW_AFTER: Duration = Duration::from_secs(1);
 const KILL_WAIT: Duration = Duration::from_secs(2);
 const STEP: Duration = Duration::from_millis(50);
 
@@ -81,7 +83,7 @@ pub fn targets(listed: &Program, now: &[Program], all: &[Proc]) -> Vec<(i32, u64
 /// The card for a program still there after quit.
 pub fn card(name: &str, open_windows: usize, asked: bool) -> (String, &'static str) {
     if open_windows > 0 {
-        return (format!("{name} is still open"), "It may be asking to save.");
+        return (format!("{name} is still open"), "Click to show it");
     }
     let what = if asked {
         "is still running"
@@ -109,6 +111,24 @@ fn wait_for(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
         }
         std::thread::sleep(STEP);
     }
+}
+
+/// Waits for a program to be gone. One that keeps a window after `show_after` may be asking
+/// to save behind other windows, so `show` brings it to the front.
+fn wait_showing(
+    show_after: Duration,
+    limit: Duration,
+    mut gone: impl FnMut() -> bool,
+    mut windows_open: impl FnMut() -> bool,
+    show: impl FnOnce(),
+) -> bool {
+    if wait_for(show_after, &mut gone) {
+        return true;
+    }
+    if windows_open() {
+        show();
+    }
+    wait_for(limit.saturating_sub(show_after), gone)
 }
 
 /// Carries out Enter on a row. Returns at once; the work runs on its own thread.
@@ -149,9 +169,13 @@ fn quit(listed: &Program, reader: &Reader) {
         }
         Plan::Offer => {}
     }
-    let gone = wait_for(QUIT_WAIT, || {
-        held.iter().all(|p| !p.running()) && windows.open_among(&app_ids) == 0
-    });
+    let gone = wait_showing(
+        SHOW_AFTER,
+        QUIT_WAIT,
+        || held.iter().all(|p| !p.running()) && windows.open_among(&app_ids) == 0,
+        || windows.open_among(&app_ids) > 0,
+        || windows.show(&app_ids),
+    );
     if gone {
         return;
     }
@@ -244,6 +268,28 @@ mod tests {
     }
 
     #[test]
+    fn only_a_window_that_stays_is_brought_to_the_front() {
+        let run = |gone_at: u32, window: bool| {
+            let (mut looks, mut shown) = (0, 0);
+            let gone = wait_showing(
+                Duration::ZERO,
+                Duration::from_millis(200),
+                || {
+                    looks += 1;
+                    looks >= gone_at
+                },
+                || window,
+                || shown += 1,
+            );
+            (gone, shown)
+        };
+        assert_eq!(run(1, true), (true, 0), "gone at once");
+        assert_eq!(run(2, true), (true, 1), "asking, then closed");
+        assert_eq!(run(u32::MAX, true), (false, 1));
+        assert_eq!(run(u32::MAX, false), (false, 0), "nothing to show");
+    }
+
+    #[test]
     fn the_card_says_what_happened_to_the_program() {
         let card = |name, windows, asked| {
             let (summary, body) = card(name, windows, asked);
@@ -251,7 +297,7 @@ mod tests {
         };
         assert_eq!(
             card("Editor", 1, true),
-            "Editor is still open|It may be asking to save."
+            "Editor is still open|Click to show it"
         );
         assert_eq!(
             card("syncer", 0, true),

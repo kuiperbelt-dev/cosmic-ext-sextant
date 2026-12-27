@@ -243,8 +243,9 @@ Plus, beyond Spotlight:
   belong to a program by desktop ID, `StartupWMClass` or program name. While some window belongs to
   no program, any program that shows none may own it: its row says it ends without asking.
 - `kill -9 NAME` (or `-KILL`, `-TERM`, any signal) is the same as `kill NAME`.
+- A window still open 1 s after `quit` is raised: it may be asking to save behind others.
 - Still there 5 s after `quit`: a notification with a "Force quit" button. With a window left it
-  says the program may be asking to save. A program that was never signaled or asked, because a
+  says that a click shows it. A program that was never signaled or asked, because a
   window turned up that may be its, is said not to have been asked.
 - The popup may draw no button. With a window open, a click on the card raises it. With none, a
   click opens Sextant with one row, "Force quit <name>", for the processes held at `quit`. The row

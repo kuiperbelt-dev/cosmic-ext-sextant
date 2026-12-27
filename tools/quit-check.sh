@@ -282,7 +282,7 @@ say "--- a window known by the startup class is closed, never signaled"
 ask "quit zzclassed"; enter
 sleep 2
 check "a program that keeps such a window still runs" running "$CLASSED"
-check "and is said to be open" logged "Zzclassed is still open|It may be asking to save.|default,Show,do,Force quit" "$WORK/notifications.log"
+check "and is said to be open" logged "Zzclassed is still open|Click to show it|default,Show,do,Force quit" "$WORK/notifications.log"
 : > "$WORK/click"
 sleep 2
 check "a click on the card forces nothing" running "$CLASSED"
@@ -301,7 +301,7 @@ ask "quit zzkeeper"; enter
 sleep 3
 check "it still runs after 3 s" running "$KEEPER"
 check "nothing is said before 5 s" test ! -s "$WORK/notifications.log"
-check "then a notification offers to force it" logged "Zzkeeper is still open|It may be asking to save.|default,Show,do,Force quit" "$WORK/notifications.log"
+check "then a notification offers to force it" logged "Zzkeeper is still open|Click to show it|default,Show,do,Force quit" "$WORK/notifications.log"
 sleep 2
 check "left alone, it still runs" running "$KEEPER"
 

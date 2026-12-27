@@ -17,6 +17,7 @@
 - Among equally good file matches the last changed comes first, and file rows show a date.
 - File names are found with or without their accents.
 - "force quit" and "end task" work like "kill", "close" like "quit".
+- A program that stays open after "quit" is brought to the front after a second, where it may be asking to save.
 - "Your own API key" works with the address box left empty: the grayed address is used.
 - "?" lists examples of what can be typed, and Enter fills one in.
 - A click outside closes Sextant. What was typed is back if it is opened again within a minute.
