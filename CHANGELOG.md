@@ -18,6 +18,7 @@
 - File names are found with or without their accents.
 - "force quit" and "end task" work like "kill", "close" like "quit".
 - Times follow the desktop's 12-hour or 24-hour clock.
+- Settings say "Automatic: none found" when no AI tool is there, and have no Check button while AI is off.
 - The pane shows a copied text in full, wrapped, as far as it has room.
 - A file's "Modified" line gives the date, as its row does.
 - A temperature typed alone, like "72f", is converted to the other scale.

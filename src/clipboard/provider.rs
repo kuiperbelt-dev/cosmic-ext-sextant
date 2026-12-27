@@ -254,8 +254,7 @@ const SHOWN_LINES: usize = 40;
 pub fn shown_text(path: &std::path::Path) -> Vec<String> {
     use std::io::Read;
     let mut bytes = Vec::new();
-    let read = std::fs::File::open(path)
-        .and_then(|f| f.take(SHOWN_BYTES).read_to_end(&mut bytes));
+    let read = std::fs::File::open(path).and_then(|f| f.take(SHOWN_BYTES).read_to_end(&mut bytes));
     if read.is_err() {
         return Vec::new();
     }
@@ -477,7 +476,10 @@ mod tests {
         let file = dir.path().join("1.blob");
         let long = "x".repeat(400);
         std::fs::write(&file, format!("first\n\tsecond  \n\n{long}\n")).unwrap();
-        assert_eq!(shown_text(&file), ["first", "    second", "", long.as_str()]);
+        assert_eq!(
+            shown_text(&file),
+            ["first", "    second", "", long.as_str()]
+        );
         // 4095 bytes and then a two-byte letter, which the limit would cut.
         std::fs::write(&file, format!("{}é and more", "a".repeat(4095))).unwrap();
         assert_eq!(shown_text(&file), ["a".repeat(4095)]);

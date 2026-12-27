@@ -173,7 +173,13 @@ pub fn run(open_about: bool) -> Result<(), Box<dyn std::error::Error>> {
 /// models, a written command, Off, and the saved tool when it is not available
 /// (so the dropdown never shows a wrong value).
 pub fn tool_options(found: &Found, current: &AiTool) -> Vec<(AiTool, String)> {
-    let mut v = vec![(AiTool::Auto, "Automatic (first installed)".to_string())];
+    // What Automatic would pick: a known tool, else a local model.
+    let auto = if found.tools.is_empty() && found.models.is_empty() {
+        "Automatic: none found"
+    } else {
+        "Automatic (first installed)"
+    };
+    let mut v = vec![(AiTool::Auto, auto.to_string())];
     for &t in &found.tools {
         v.push((AiTool::of(t), t.label.to_string()));
     }
@@ -806,11 +812,13 @@ impl Application for Settings {
             }
         }
         // What Check said takes the title's place, so nothing below moves.
-        let says = self.check.as_deref().unwrap_or("Check the tool runs");
-        ai = ai.add(
-            settings::item::builder(says)
-                .control(widget::button::standard("Check").on_press(Message::Check)),
-        );
+        if self.config.ai_tool != AiTool::Off {
+            let says = self.check.as_deref().unwrap_or("Check the tool runs");
+            ai = ai.add(
+                settings::item::builder(says)
+                    .control(widget::button::standard("Check").on_press(Message::Check)),
+            );
+        }
 
         let keep_at = keep_options(self.config.clipboard_keep_days)
             .iter()
@@ -1016,6 +1024,14 @@ mod tests {
         let bad = script("bad", "exit 3");
         assert!(block(check_version(bad.to_str().unwrap())).contains("exited with"));
         assert!(block(check_version("/nonexistent/sextant-tool")).starts_with("Could not run"));
+    }
+
+    #[test]
+    fn automatic_says_when_it_would_find_nothing() {
+        let auto = |f: &Found| tool_options(f, &AiTool::Auto).remove(0).1;
+        assert_eq!(auto(&found(&[], &[])), "Automatic: none found");
+        assert_eq!(auto(&found(&["claude"], &[])), "Automatic (first installed)");
+        assert_eq!(auto(&found(&[], &["a"])), "Automatic (first installed)");
     }
 
     #[test]
