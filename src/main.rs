@@ -48,6 +48,7 @@ mod text_input_enter;
 mod thumb_image;
 mod thumbnails;
 mod view;
+mod watch;
 
 use std::io::Write;
 use std::os::unix::net::UnixStream;

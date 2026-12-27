@@ -179,7 +179,9 @@ Sextant itself makes one network connection, unless you set up an AI with your o
 
 Other programs that run only when you ask:
 
-- Enter on a web row opens your browser; Sextant sends nothing itself.
+- Enter on a web row opens your browser; Sextant sends nothing itself. Chromium browsers
+  search in a new tab of the window used last; Firefox opens a new window.
+- When an app, file or link fails to open within 10 seconds, a notification says so.
 - Enter on the **Ask** row runs the chosen tool with your question. Nothing is sent while
   you type. What the tool sends is up to the tool. With Ollama the question goes only to
   `127.0.0.1:11434` on this computer, never through a proxy and never after a redirect. With

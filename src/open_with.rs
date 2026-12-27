@@ -51,16 +51,6 @@ pub struct Openers {
 /// (plain text for source code). Empty when it can't say. Starts two short
 /// processes: call it off the UI thread.
 pub fn openers(path: &Path) -> Openers {
-    let gio = |args: &[&std::ffi::OsStr]| {
-        Command::new("gio")
-            .args(args)
-            .env("LC_ALL", "C")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
     gio(&[
         "info".as_ref(),
         "-a".as_ref(),
@@ -68,9 +58,26 @@ pub fn openers(path: &Path) -> Openers {
         path.as_os_str(),
     ])
     .and_then(|info| content_type(&info).map(str::to_string))
-    .and_then(|kind| gio(&["mime".as_ref(), kind.as_ref()]))
-    .map(|listing| parse_openers(&listing))
+    .map(|kind| openers_of_type(&kind))
     .unwrap_or_default()
+}
+
+/// The apps registered for a type, such as `x-scheme-handler/mailto`.
+pub fn openers_of_type(kind: &str) -> Openers {
+    gio(&["mime".as_ref(), kind.as_ref()])
+        .map(|listing| parse_openers(&listing))
+        .unwrap_or_default()
+}
+
+fn gio(args: &[&std::ffi::OsStr]) -> Option<String> {
+    Command::new("gio")
+        .args(args)
+        .env("LC_ALL", "C")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 /// The type in the output of `gio info -a standard::content-type`.
@@ -116,6 +123,14 @@ pub fn takes_files(exec: &str) -> bool {
 /// the end when it has none. The other codes (icon, name) are left out. None
 /// for a line that doesn't parse.
 pub fn exec_for(exec: &str, path: &str) -> Option<String> {
+    let uri = crate::thumbnails::file_uri(Path::new(path));
+    let words = argv_for(exec, path, &uri)?;
+    shlex::try_join(words.iter().map(String::as_str)).ok()
+}
+
+/// The words of the Exec line, `file` in place of its file codes and `uri` of its
+/// address codes, or `file` at the end when it has neither.
+pub fn argv_for(exec: &str, file: &str, uri: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     for word in shlex::split(exec)? {
         let mut out = String::new();
@@ -126,8 +141,8 @@ pub fn exec_for(exec: &str, path: &str) -> Option<String> {
                 continue;
             }
             match chars.next() {
-                Some('f' | 'F') => out.push_str(path),
-                Some('u' | 'U') => out.push_str(&crate::thumbnails::file_uri(Path::new(path))),
+                Some('f' | 'F') => out.push_str(file),
+                Some('u' | 'U') => out.push_str(uri),
                 Some('%') => out.push('%'),
                 _ => {}
             }
@@ -140,9 +155,9 @@ pub fn exec_for(exec: &str, path: &str) -> Option<String> {
         return None;
     }
     if !takes_files(exec) {
-        words.push(path.to_string());
+        words.push(file.to_string());
     }
-    shlex::try_join(words.iter().map(String::as_str)).ok()
+    Some(words)
 }
 
 #[cfg(test)]

@@ -746,12 +746,7 @@ impl Application for Settings {
                     return Task::none();
                 };
                 return cosmic::task::future(async move {
-                    let mut cmd = std::process::Command::new("xdg-open");
-                    cmd.arg(&url);
-                    crate::activation::with_token(&mut cmd, token.as_deref());
-                    if !crate::launch::detached(cmd).await {
-                        log("settings: could not start xdg-open");
-                    }
+                    crate::launch::open(&url, token.as_deref()).await;
                     Message::Opened
                 });
             }

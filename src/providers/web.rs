@@ -171,6 +171,8 @@ impl Provider for Web {
             (Some(text), Some(browser)) => Outcome::Browse {
                 argv: browser.search(text),
                 app_id: browser.id.clone(),
+                name: browser.name,
+                text: text.to_string(),
             },
             (Some(_), None) => Outcome::Nothing,
             (None, _) => Outcome::Spawn(vec!["xdg-open".into(), item.key.clone()]),
@@ -270,7 +272,9 @@ mod tests {
             web.activate(&item),
             Outcome::Browse {
                 argv: vec!["brave".into(), "? keychron linux".into()],
-                app_id: "brave-browser".into()
+                app_id: "brave-browser".into(),
+                name: "Brave",
+                text: "keychron linux".into()
             }
         );
         let item = web.query("g x").remove(0);
