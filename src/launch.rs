@@ -1,5 +1,6 @@
 //! Starts programs detached from the service, each app in its own systemd scope,
-//! `app-cosmic-<id>-<pid>.scope`, the name `providers::programs` reads back.
+//! `app-cosmic-<id>-<pid>.scope`, the name `providers::programs` reads back. `token` is
+//! the xdg-activation token that lets what starts come to the front.
 
 use std::process::Command;
 
@@ -23,7 +24,7 @@ fn argv(exec: &str, terminal: Option<&str>) -> Option<Vec<String>> {
 }
 
 /// Starts the app `id` from its Exec line.
-pub async fn app(exec: &str, id: &str, in_terminal: bool) {
+pub async fn app(exec: &str, id: &str, in_terminal: bool, token: Option<&str>) {
     let terminal = in_terminal.then(|| {
         crate::command_run::cosmic_terminal(&crate::superkey::config_home())
             .unwrap_or_else(|| "cosmic-term".into())
@@ -31,8 +32,17 @@ pub async fn app(exec: &str, id: &str, in_terminal: bool) {
     let Some(argv) = argv(exec, terminal.as_deref()) else {
         return;
     };
-    let mut command = Command::new(&argv[0]);
-    command.args(&argv[1..]);
+    scoped(&argv, id, token).await;
+}
+
+/// Starts `argv`, as it is, in the scope of the app `id`.
+pub async fn scoped(argv: &[String], id: &str, token: Option<&str>) {
+    let Some((program, args)) = argv.split_first() else {
+        return;
+    };
+    let mut command = Command::new(program);
+    command.args(args);
+    crate::activation::with_token(&mut command, token);
     let Some(pid) = cosmic_launch::process::spawn(command).await else {
         crate::log(&format!("could not start {id}"));
         return;

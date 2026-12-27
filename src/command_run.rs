@@ -142,7 +142,7 @@ pub fn runtime_dir() -> PathBuf {
 }
 
 /// Opens the terminal and runs `command` in it, in its own systemd unit.
-pub async fn open(command: String) {
+pub async fn open(command: String, token: Option<String>) {
     let term = terminal(
         cosmic_terminal(&crate::superkey::config_home()).as_deref(),
         on_path("xdg-terminal-exec"),
@@ -161,7 +161,7 @@ pub async fn open(command: String) {
         log("cannot run a command holding a NUL byte");
         return;
     };
-    crate::launch::app(&exec, COMMAND_UNIT, false).await;
+    crate::launch::app(&exec, COMMAND_UNIT, false, token.as_deref()).await;
     if let Err(e) = std::thread::Builder::new()
         .name("terminal".into())
         .spawn(move || watch(file, TERMINAL_WAIT, notify::say))

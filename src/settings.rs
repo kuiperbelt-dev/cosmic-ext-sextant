@@ -98,12 +98,16 @@ pub enum Message {
     /// The page was built anew.
     PageShown,
     OpenUrl(String),
+    /// The activation token for that link, or none when the wait is over.
+    Token(u64, Option<String>),
     /// The link was handed to the browser.
     Opened,
 }
 
 pub struct Settings {
     core: Core,
+    /// A link awaiting its token.
+    opening: crate::activation::Pending<String>,
     config: Config,
     handle: Option<cosmic_config::Config>,
     found: Found,
@@ -484,6 +488,7 @@ impl Application for Settings {
         core.set_header_title(TITLE.to_string());
         let mut app = Settings {
             core,
+            opening: Default::default(),
             config: Config::load(),
             handle: crate::config::handle(),
             found: Found::quick(),
@@ -730,9 +735,20 @@ impl Application for Settings {
             // A drawer laid over the page rebuilds it at the top.
             Message::PageShown => return scroll_to(PAGE.clone(), self.scrolled.into()),
             Message::OpenUrl(url) => {
+                let n = self.opening.hold(url);
+                return match self.core.main_window_id() {
+                    Some(id) => crate::activation::request(Self::APP_ID, id, n, Message::Token),
+                    None => self.update(Message::Token(n, None)),
+                };
+            }
+            Message::Token(n, token) => {
+                let Some(url) = self.opening.take(n) else {
+                    return Task::none();
+                };
                 return cosmic::task::future(async move {
                     let mut cmd = std::process::Command::new("xdg-open");
                     cmd.arg(&url);
+                    crate::activation::with_token(&mut cmd, token.as_deref());
                     if !crate::launch::detached(cmd).await {
                         log("settings: could not start xdg-open");
                     }
@@ -1054,6 +1070,7 @@ mod tests {
 
     fn window() -> Settings {
         Settings {
+            opening: Default::default(),
             core: Core::default(),
             config: Config::default(),
             handle: None,

@@ -747,7 +747,14 @@ fn row<'a>(
         (None, None) => widget::Space::new().width(size).height(size).into(),
     };
     let (title, subtitle) = match layout::short_web(&item.title).filter(|_| small) {
-        Some((name, quoted)) => (name, Some(layout::web_subtitle(item.kind, quoted))),
+        Some((name, quoted)) => (
+            name,
+            Some(layout::web_subtitle(
+                item.kind,
+                quoted,
+                item.subtitle.as_deref(),
+            )),
+        ),
         None if item.kind == Kind::Answer => (item.title.as_str(), Some(answer_note(item, query))),
         None => (item.title.as_str(), item.subtitle.clone()),
     };

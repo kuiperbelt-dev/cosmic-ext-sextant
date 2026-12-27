@@ -205,9 +205,11 @@ pub fn answer_size(chars: usize) -> f32 {
 }
 
 /// The subtitle of a Web or Ask row. An Ask row says nothing has been sent.
-pub fn web_subtitle(kind: Kind, quoted: &str) -> String {
-    match kind {
-        Kind::Ask => format!("{quoted} · sent only when you press Enter"),
+pub fn web_subtitle(kind: Kind, quoted: &str, opens_in: Option<&str>) -> String {
+    match (kind, opens_in) {
+        (Kind::Ask, _) => format!("{quoted} · sent only when you press Enter"),
+        // Last, so a long query cuts it off rather than itself.
+        (_, Some(opens)) if opens != crate::providers::web::OPENS => format!("{quoted} · {opens}"),
         _ => quoted.to_string(),
     }
 }
@@ -749,10 +751,18 @@ mod tests {
     #[test]
     fn an_ask_row_says_nothing_is_sent_yet() {
         assert_eq!(
-            web_subtitle(Kind::Ask, "“tips”"),
+            web_subtitle(Kind::Ask, "“tips”", None),
             "“tips” · sent only when you press Enter"
         );
-        assert_eq!(web_subtitle(Kind::Web, "“tips”"), "“tips”");
+        assert_eq!(web_subtitle(Kind::Web, "“tips”", None), "“tips”");
+        assert_eq!(
+            web_subtitle(Kind::Web, "“tips”", Some("Opens in Brave")),
+            "“tips” · Opens in Brave"
+        );
+        assert_eq!(
+            web_subtitle(Kind::Web, "“tips”", Some("Opens in your browser")),
+            "“tips”"
+        );
     }
 
     #[test]

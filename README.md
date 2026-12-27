@@ -90,9 +90,11 @@ and a free key such as Super+Space.
 - **Apps, windows, files, actions, settings pages**: part of the name. "dark", "dnd" and
   "restart" are actions; "bluetooth" opens that Settings page.
 - **Answers**: `12*34`, `5 miles in km`, `100 usd to eur`, `3pm pst in london`. Enter copies.
-- **Web**: anything else ends in a Google row. Prefixes pick the site: `g`, `ddg`, `gh`,
-  `yt`, `w` (Wikipedia), `maps`, `crates`, and `gmail`, `drive`, `cal` for your Google
-  account in the browser.
+- **Web**: anything else ends in "Search the web", using the search engine chosen in your
+  default browser (Firefox, Brave, Chrome, Chromium, Vivaldi, Edge, Opera). With another
+  browser it searches Google. Prefixes pick the site: `g`, `ddg`, `gh`, `yt`,
+  `w` (Wikipedia), `maps`, `crates`, and `gmail`, `drive`, `cal` for your Google account
+  in the browser.
 - **Ask AI**: `/ask <question>`, or the "Ask Claude" row above the web row. Enter streams the
   answer, Enter again copies it. Needs an AI tool, Ollama or your own command; see
   [Ask AI tools](#ask-ai-tools).
@@ -177,7 +179,7 @@ Sextant itself makes one network connection, unless you set up an AI with your o
 
 Other programs that run only when you ask:
 
-- Enter on a web row opens your browser with `xdg-open`; Sextant sends nothing itself.
+- Enter on a web row opens your browser; Sextant sends nothing itself.
 - Enter on the **Ask** row runs the chosen tool with your question. Nothing is sent while
   you type. What the tool sends is up to the tool. With Ollama the question goes only to
   `127.0.0.1:11434` on this computer, never through a proxy and never after a redirect. With

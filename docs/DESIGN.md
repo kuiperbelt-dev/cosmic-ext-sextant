@@ -232,8 +232,11 @@ Plus, beyond Spotlight:
 - **Paste from the clipboard history** straight into the window that had focus (virtual keyboard),
   not just copy.
 - **Windows**: every open window by title and app, activated across workspaces.
-- **Web search fallback**: "Search the web for …" as the last row, with the default browser
-  and a configurable engine. Shortcut keywords (`g`, `ddg`, `gh`…) as quick keys.
+- **Web search fallback**: "Search the web" as the last row, with the default browser and
+  the search engine chosen in it (`--search` for Firefox, `? text` for Chromium browsers;
+  Google by address for others). The browser's profile is never read. Shortcut keywords
+  (`g`, `ddg`, `gh`…) as quick keys.
+- **To the front**: what Sextant starts or opens gets an xdg-activation token.
 - **Commands**: `>` runs a shell command in the user's terminal; see Commands.
 
 ### Quit and force quit
