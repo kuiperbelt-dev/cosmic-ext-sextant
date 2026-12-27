@@ -1,7 +1,7 @@
 //! The default web browser, and how to have it search with the engine chosen in it.
 //! Only `mimeapps.list` and the browser's desktop entry are read, never its profile.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use cosmic::desktop::fde;
 
@@ -155,24 +155,37 @@ impl Places {
                 continue;
             };
             for id in defaults(&text) {
-                let file = format!("{id}.desktop");
-                if let Some(path) = self
-                    .entries
-                    .iter()
-                    .map(|dir| dir.join(&file))
-                    .find(|p| p.is_file())
-                {
-                    return Browser::from_entry(id, &exec_of(&path)?);
+                if let Some(entry) = self.entry(id) {
+                    return Browser::from_entry(id, &entry.exec?);
                 }
             }
         }
         None
     }
+
+    /// The installed desktop entry `id`.
+    pub fn entry(&self, id: &str) -> Option<Entry> {
+        let file = format!("{id}.desktop");
+        let path = self
+            .entries
+            .iter()
+            .map(|dir| dir.join(&file))
+            .find(|p| p.is_file())?;
+        let locales = fde::get_languages_from_env();
+        let entry = fde::DesktopEntry::from_path(path, Some(&locales)).ok()?;
+        Some(Entry {
+            name: entry.name(&locales).map(|n| n.into_owned()),
+            exec: entry.exec().map(str::to_string),
+            terminal: entry.terminal(),
+        })
+    }
 }
 
-fn exec_of(path: &Path) -> Option<String> {
-    let entry = fde::DesktopEntry::from_path(path, None::<&[&str]>).ok()?;
-    entry.exec().map(str::to_string)
+/// What a desktop entry says about starting its app.
+pub struct Entry {
+    pub name: Option<String>,
+    pub exec: Option<String>,
+    pub terminal: bool,
 }
 
 #[cfg(test)]
@@ -182,6 +195,8 @@ pub fn test_browser(id: &str, exec: &str) -> Browser {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     const BRAVE: &str = "/usr/bin/flatpak run --branch=stable --command=brave --file-forwarding com.brave.Browser @@u %U @@";

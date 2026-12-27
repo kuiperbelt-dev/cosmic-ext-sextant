@@ -1006,7 +1006,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "cosmic-blur-shape",
- "cosmic-launch",
  "ignore",
  "libc",
  "libcosmic",

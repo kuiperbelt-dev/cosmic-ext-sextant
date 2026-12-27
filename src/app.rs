@@ -2389,19 +2389,21 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
             Message::Done
         }),
         Outcome::Copy(text) => cosmic::iced::clipboard::write(text),
-        Outcome::Browse { argv, app_id } => cosmic::task::future(async move {
-            crate::launch::scoped(&argv, &app_id, token.as_deref()).await;
+        Outcome::Browse {
+            argv,
+            app_id,
+            name,
+            text,
+        } => cosmic::task::future(async move {
+            let report = crate::watch::Report {
+                summary: format!("{name} didn't open"),
+                private: vec![text],
+            };
+            crate::launch::start(&argv, &app_id, report, token.as_deref()).await;
             Message::Done
         }),
         Outcome::Spawn(argv) => cosmic::task::future(async move {
-            if let Some((program, args)) = argv.split_first() {
-                let mut cmd = std::process::Command::new(program);
-                cmd.args(args);
-                crate::activation::with_token(&mut cmd, token.as_deref());
-                if !crate::launch::detached(cmd).await {
-                    log(&format!("could not start {program}"));
-                }
-            }
+            crate::launch::run(&argv, token.as_deref()).await;
             Message::Done
         }),
         Outcome::Command(command) => cosmic::task::future(async move {

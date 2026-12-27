@@ -89,6 +89,9 @@ pub enum Outcome {
     Browse {
         argv: Vec<String>,
         app_id: String,
+        name: &'static str,
+        /// The search itself, kept out of the log.
+        text: String,
     },
     /// Starts a program (argv), detached.
     Spawn(Vec<String>),
