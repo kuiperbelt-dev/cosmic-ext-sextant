@@ -828,24 +828,22 @@ impl Application for Settings {
 
         let ours = self.super_state == superkey::State::Ours;
         let unreadable = self.super_state == superkey::State::Unreadable;
-        let mut key = settings::section().title("Super key").add(
-            settings::item::builder("Super opens Sextant")
-                .description(if unreadable {
-                    "COSMIC's shortcuts file has a format Sextant won't edit."
-                } else {
-                    "Off: Super opens COSMIC Launcher."
-                })
-                .toggler_maybe(ours, (!unreadable).then_some(Message::SuperKey)),
-        );
+        let mut row = settings::item::builder("Super key opens Sextant");
+        if unreadable {
+            row = row.description("COSMIC's shortcuts file has a format Sextant won't edit.");
+        }
+        let mut key = settings::section()
+            .title("Opening Sextant")
+            .add(row.toggler_maybe(ours, (!unreadable).then_some(Message::SuperKey)));
         if let Some(e) = &self.super_error {
             key = key.add(widget::text::caption(format!("Not changed: {e}")));
         }
 
         let page = settings::view_column(vec![
+            key.into(),
             ai.into(),
             clipboard.into(),
             results.into(),
-            key.into(),
             about_entry(),
         ])
         .max_width(PAGE_WIDTH);

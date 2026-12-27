@@ -192,8 +192,8 @@ pub fn ask_on(
                 "Sextant",
                 0u32,
                 "io.github.prestonbrown.cosmic-ext-sextant",
-                "Open Sextant with Super?",
-                "Super opens COSMIC Launcher now. Click to open Sextant Settings and choose.",
+                "Open Sextant with the Super key?",
+                "Click to choose",
                 vec![
                     DEFAULT_ACTION,
                     "Open Settings",
