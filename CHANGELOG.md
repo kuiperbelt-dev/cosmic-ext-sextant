@@ -21,6 +21,7 @@
 - Settings say "Automatic: none found" when no AI tool is there, and have no Check button while AI is off.
 - The pane shows a copied text in full, wrapped, as far as it has room.
 - A file's "Modified" line gives the date, as its row does.
+- Quitting Sextant no longer crashes it now and then.
 - A temperature typed alone, like "72f", is converted to the other scale.
 - Unit conversions show two decimals.
 - When more files match than are listed, the Files heading says how many.

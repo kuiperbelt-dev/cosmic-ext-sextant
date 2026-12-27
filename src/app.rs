@@ -990,7 +990,11 @@ impl Sextant {
                 log("quit requested");
                 self.stop_ai();
                 crate::ai::stop_all();
-                cosmic::iced::exit()
+                // The surfaces go first. The toolkit drops any left over from its Wayland
+                // thread while the connection closes under it, which crashes.
+                let surfaces = self.surface.take().into_iter().chain([self.anchor]);
+                Task::batch(surfaces.map(layer_surface::destroy_layer_surface))
+                    .chain(cosmic::iced::exit())
             }
             Message::Control(command @ (Command::ClearClipboard | Command::DeleteCopies)) => {
                 log("clearing the clipboard history, pinned entries kept");
