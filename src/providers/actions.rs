@@ -343,6 +343,9 @@ impl Provider for Actions {
         if item.key == ASK_SETUP_KEY {
             return open_settings();
         }
+        if let Some(text) = super::examples::filled(item) {
+            return Outcome::Fill(text.to_string());
+        }
         let id = item.key.strip_prefix("action:").unwrap_or_default();
         match SYSTEM.iter().find(|a| a.id == id).map(|a| a.run) {
             Some(Run::Command(argv)) => {

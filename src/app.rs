@@ -23,6 +23,7 @@ use crate::layout::{self, Entry};
 use crate::open_with::{OpenWith, Search};
 use crate::panel_area::PanelArea;
 use crate::providers::commands::{self, Commands};
+use crate::providers::examples;
 use crate::providers::files::Files;
 use crate::providers::programs::{self, Programs};
 use crate::providers::{Item, Kind, Outcome, Provider, ProviderId, apps::Apps};
@@ -457,6 +458,9 @@ impl Sextant {
         let can_answer = self.ai_tool.lock().is_ok_and(|b| b.is_some());
         if let Some(row) = ask_setup(&self.query, self.mode, can_answer) {
             ranked = vec![row];
+        }
+        if self.mode == Mode::All && examples::asked(&self.query) {
+            ranked = examples::rows();
         }
         self.results = layout::group(ranked);
         self.selected = default
@@ -1342,6 +1346,13 @@ impl Sextant {
                         let said = self.say(Notice::Removed);
                         return Task::batch([said, self.relist()]);
                     }
+                    Outcome::Fill(text) => {
+                        self.query = text;
+                        return Task::batch([
+                            self.refresh(),
+                            text_input::move_cursor_to_end(search_id()),
+                        ]);
+                    }
                     Outcome::ShowClipboard => {
                         self.query.clear();
                         self.mode = Mode::Clipboard;
@@ -1918,7 +1929,7 @@ impl Sextant {
         let hint = if self.open_with.is_some() {
             "Search apps…"
         } else {
-            "Search apps, files, answers…"
+            "Search, or type ? for examples"
         };
         let input = text_input::text_input(hint, &self.query)
             .padding([0, layout::INPUT_PAD_X])
@@ -2339,6 +2350,7 @@ fn run(outcome: Outcome) -> Task<Message> {
         // Carried out by the app, which holds the window list.
         Outcome::Stop { .. }
         | Outcome::ShowClipboard
+        | Outcome::Fill(_)
         | Outcome::EmptyTrash
         | Outcome::ClearClipboard
         | Outcome::SuperKey(_)

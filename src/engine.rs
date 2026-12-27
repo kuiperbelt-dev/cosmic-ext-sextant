@@ -237,6 +237,7 @@ impl Engine {
                 | Kind::Command
                 | Kind::Quit
                 | Kind::ForceQuit
+                | Kind::Example
         );
         if outcome != Outcome::Nothing && remembered {
             self.frecency.record(&item.key, now);

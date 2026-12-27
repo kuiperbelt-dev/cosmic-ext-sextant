@@ -7,6 +7,7 @@ pub mod actions;
 pub mod answers;
 pub mod apps;
 pub mod commands;
+pub mod examples;
 pub mod files;
 pub mod paths;
 pub mod programs;
@@ -52,6 +53,8 @@ pub enum Kind {
     Quit,
     /// A running program to force.
     ForceQuit,
+    /// Something to type, listed by "?".
+    Example,
 }
 
 /// A row that is never chosen for the user: Enter acts on it once they move to it.
@@ -95,6 +98,8 @@ pub enum Outcome {
     ClearClipboard,
     /// Lists the clipboard history; the app does it.
     ShowClipboard,
+    /// Puts this text in the field; the app does it.
+    Fill(String),
     /// Asks before the trash is emptied; the app does it.
     EmptyTrash,
     /// Points Super at Sextant (true) or back; the app does it, with Undo.

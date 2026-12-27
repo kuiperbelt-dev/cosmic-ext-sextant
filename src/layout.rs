@@ -104,6 +104,7 @@ pub enum Section {
     Quit,
     ForceQuit,
     Web,
+    Examples,
 }
 
 impl Section {
@@ -120,6 +121,7 @@ impl Section {
             Section::Quit => "Quit",
             Section::ForceQuit => "Force quit",
             Section::Web => "Web",
+            Section::Examples => "Examples",
         }
     }
 }
@@ -139,6 +141,7 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::Quit => Some(Section::Quit),
         Kind::ForceQuit => Some(Section::ForceQuit),
         Kind::Ask | Kind::Web => Some(Section::Web),
+        Kind::Example => Some(Section::Examples),
     }
 }
 
@@ -174,6 +177,7 @@ pub fn enter_hint(item: &Item) -> Option<&'static str> {
         Kind::ForceQuit => "Force quit",
         Kind::Web => "Search",
         Kind::Ask => "Ask",
+        Kind::Example => "Try",
     })
 }
 

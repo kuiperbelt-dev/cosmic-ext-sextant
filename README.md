@@ -145,6 +145,7 @@ limits set for each tool and what each can still do.
 
 | Key | Does |
 |-----|------|
+| ? | List examples of what can be typed |
 | Enter | Open the selected row |
 | Shift+Enter | Run a command without a terminal |
 | Ctrl+Enter | Show a file in its folder |
