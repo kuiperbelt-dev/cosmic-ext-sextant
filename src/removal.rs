@@ -23,6 +23,11 @@ impl Held {
         }
     }
 
+    /// Whether this is the whole history at once.
+    pub fn is_cleared(&self) -> bool {
+        self.cleared
+    }
+
     pub fn clip(&mut self, key: &str, time: i64) {
         self.clips.push((key.to_string(), time));
     }

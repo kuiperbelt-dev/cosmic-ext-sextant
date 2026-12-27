@@ -94,6 +94,8 @@ pub enum Message {
     /// Ctrl-1..4: show only one kind of result; the same key again shows all.
     SetMode(Mode),
     Escape,
+    /// How many things are in the trash, for the search `.0`; see [`crate::confirm`].
+    TrashCounted(u64, Option<usize>),
     /// Takes back what the line with Undo is about.
     Undo,
     /// The time to undo what line number `.0` says is over.
@@ -143,6 +145,14 @@ enum Notice {
     SuperKey(bool),
     /// Super could not be changed.
     SuperKeyFailed,
+    /// There was nothing to empty.
+    TrashEmpty,
+}
+
+/// Whether the line with Undo outlives the panel: a cleared history can still be taken
+/// back for a while after it closes.
+fn keeps_undo(notice: Option<&Notice>, deleted: &Held) -> bool {
+    matches!(notice, Some(Notice::Removed)) && deleted.is_cleared()
 }
 
 pub struct AiAnswer {
@@ -196,6 +206,8 @@ pub struct Sextant {
     ai: Option<AiAnswer>,
     /// Stops the running question when the answer is dismissed.
     ai_task: Option<cosmic::iced::task::Handle>,
+    /// The question over the Delete and Cancel rows, while emptying the trash is asked about.
+    confirm: Option<String>,
     /// The line under the search field that says what was just done, and its number.
     notice: Option<Notice>,
     notice_n: u64,
@@ -386,6 +398,7 @@ impl Sextant {
             return Task::none();
         }
         self.openers_asked += 1;
+        self.confirm = None;
         let mut ranked = self.engine.search(&self.query, self.mode, now_secs());
         ranked.retain(|i| !self.deleted.hides(i) && !self.clearing.hides(i));
         // The row Enter acts on is chosen from the ranking, then found again
@@ -665,7 +678,11 @@ impl Sextant {
 
     /// Lists the query's rows again, when there is a list to show them in.
     fn relist(&mut self) -> Task<Message> {
-        if self.surface.is_none() || self.ai.is_some() || self.open_with.is_some() {
+        if self.surface.is_none()
+            || self.ai.is_some()
+            || self.open_with.is_some()
+            || self.confirm.is_some()
+        {
             return Task::none();
         }
         self.refresh()
@@ -680,7 +697,18 @@ impl Sextant {
     }
 
     fn hide(&mut self) -> Task<Message> {
-        self.end_notice();
+        let later = if keeps_undo(self.notice.as_ref(), &self.deleted) {
+            self.notice_n += 1;
+            let n = self.notice_n;
+            cosmic::task::future(async move {
+                tokio::time::sleep(CLEAR_HELD_FOR).await;
+                Message::NoticeExpired(n)
+            })
+        } else {
+            self.end_notice();
+            Task::none()
+        };
+        self.confirm = None;
         self.stop_ai();
         self.open_with = None;
         self.pending_show = None;
@@ -696,9 +724,9 @@ impl Sextant {
         match self.surface.take() {
             Some(id) => {
                 log("hide");
-                layer_surface::destroy_layer_surface(id)
+                Task::batch([later, layer_surface::destroy_layer_surface(id)])
             }
-            None => Task::none(),
+            None => later,
         }
     }
 }
@@ -792,6 +820,7 @@ impl Application for Sextant {
             openers_asked: 0,
             ai: None,
             ai_task: None,
+            confirm: None,
             notice: None,
             notice_n: 0,
             deleted: Held::default(),
@@ -970,7 +999,25 @@ impl Sextant {
                 }
                 Task::none()
             }
+            Message::Escape if self.confirm.is_some() => self.refresh(),
             Message::Control(Command::Hide) | Message::Escape => self.hide(),
+            Message::TrashCounted(n, count) => {
+                if n != self.file_search || self.surface.is_none() {
+                    return Task::none();
+                }
+                if count == Some(0) {
+                    return self.say(Notice::TrashEmpty);
+                }
+                // Rows still on their way belong to the search this replaces.
+                self.file_search += 1;
+                self.confirm = Some(crate::confirm::question(count));
+                self.results = crate::confirm::rows();
+                self.selected = default_selection(&self.results);
+                self.list_top = 0;
+                self.clicked = None;
+                self.moved = false;
+                Task::none()
+            }
             Message::Control(Command::Preview) => Task::none(),
             Message::ClipDelete
                 if chosen(&self.results, self.selected, self.moved)
@@ -1068,6 +1115,7 @@ impl Sextant {
             Message::Move(-1)
                 if self.selected == 0
                     && self.open_with.is_none()
+                    && self.confirm.is_none()
                     && (self.query.is_empty() || self.recall.is_some()) =>
             {
                 let back = self.recall.map_or(0, |r| r + 1);
@@ -1152,6 +1200,18 @@ impl Sextant {
                 self.history.push(&choosing.back.query);
                 Task::batch([run(outcome), self.hide()])
             }
+            Message::Activate if self.confirm.is_some() => {
+                match chosen(&self.results, self.selected, self.moved)
+                    .map(|i| self.results[i].key.as_str())
+                {
+                    Some(crate::confirm::DELETE_KEY) => {
+                        let empty = ["gio", "trash", "--empty"].map(str::to_string).to_vec();
+                        Task::batch([run(Outcome::Spawn(empty)), self.hide()])
+                    }
+                    Some(_) => self.refresh(),
+                    None => Task::none(),
+                }
+            }
             Message::Activate if self.ai.is_some() => {
                 // Enter on a finished answer copies it.
                 let Some(ai) = self.ai.as_ref().filter(|a| a.done && a.error.is_none()) else {
@@ -1189,6 +1249,21 @@ impl Sextant {
                         self.deleted = Held::cleared(self.clip.unpinned(), Vec::new());
                         let said = self.say(Notice::Removed);
                         return Task::batch([said, self.relist()]);
+                    }
+                    Outcome::ShowClipboard => {
+                        self.query.clear();
+                        self.mode = Mode::Clipboard;
+                        return self.refresh();
+                    }
+                    Outcome::EmptyTrash => {
+                        let n = self.file_search;
+                        return cosmic::task::future(async move {
+                            let count = tokio::task::spawn_blocking(crate::confirm::count_trash)
+                                .await
+                                .ok()
+                                .flatten();
+                            Message::TrashCounted(n, count)
+                        });
                     }
                     Outcome::SuperKey(take) => {
                         let notice = match set_super_key(take) {
@@ -1708,7 +1783,9 @@ impl Sextant {
             Notice::SuperKey(true) => ("Super opens Sextant".to_string(), true),
             Notice::SuperKey(false) => ("Super opens COSMIC Launcher".to_string(), true),
             Notice::SuperKeyFailed => ("Could not change the Super key".to_string(), false),
+            Notice::TrashEmpty => ("The trash is empty".to_string(), false),
         });
+        let notice = notice.or_else(|| self.confirm.clone().map(|q| (q, false)));
         body = body.push(match &self.open_with {
             _ if notice.is_some() => {
                 let (text, undo) = notice.unwrap_or_default();
@@ -2083,6 +2160,8 @@ fn run(outcome: Outcome) -> Task<Message> {
         }),
         // Carried out by the app, which holds the window list.
         Outcome::Stop { .. }
+        | Outcome::ShowClipboard
+        | Outcome::EmptyTrash
         | Outcome::ClearClipboard
         | Outcome::SuperKey(_)
         | Outcome::Done
@@ -2380,6 +2459,17 @@ mod tests {
         assert!(press(ch("a"), Modifiers::CTRL).is_none());
         assert!(press(ch("p"), Modifiers::ALT).is_none());
         assert!(press(ch(" "), Modifiers::LOGO).is_none());
+    }
+
+    #[test]
+    fn only_a_cleared_history_can_be_undone_after_the_panel_closes() {
+        let cleared = Held::cleared(vec![("clip:1".into(), 1)], Vec::new());
+        assert!(keeps_undo(Some(&Notice::Removed), &cleared));
+        let mut one = Held::default();
+        one.clip("clip:1", 1);
+        assert!(!keeps_undo(Some(&Notice::Removed), &one));
+        assert!(!keeps_undo(Some(&Notice::SuperKey(true)), &cleared));
+        assert!(!keeps_undo(None, &cleared));
     }
 
     fn row(kind: Kind) -> Item {

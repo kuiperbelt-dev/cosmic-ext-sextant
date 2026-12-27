@@ -19,6 +19,10 @@ enum Run {
     ClearClipboard,
     /// Opens Sextant's own settings window.
     OwnSettings,
+    /// Lists the clipboard history.
+    ShowClipboard,
+    /// Asks before the trash is emptied.
+    EmptyTrash,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -39,6 +43,14 @@ const SYSTEM: &[Action] = &[
         keywords: &["settings", "preferences", "sextant", "options", "configure"],
         icon: "preferences-system",
         run: Run::OwnSettings,
+    },
+    Action {
+        id: "clipboard-history",
+        title: "Clipboard history",
+        subtitle: "Sextant",
+        keywords: &["clipboard", "history", "copied", "paste"],
+        icon: "edit-paste",
+        run: Run::ShowClipboard,
     },
     Action {
         id: "clear-clipboard",
@@ -150,7 +162,7 @@ const SYSTEM: &[Action] = &[
         subtitle: "Files · deletes what is in it for good",
         keywords: &["trash", "bin", "recycle"],
         icon: "user-trash-full",
-        run: Run::Command(&["gio", "trash", "--empty"]),
+        run: Run::EmptyTrash,
     },
 ];
 
@@ -158,7 +170,7 @@ const SYSTEM: &[Action] = &[
 pub fn cautious(item: &Item) -> bool {
     matches!(
         item.key.as_str(),
-        "action:empty-trash" | "action:clear-clipboard"
+        "action:empty-trash" | "action:clear-clipboard" | crate::confirm::DELETE_KEY
     )
 }
 
@@ -341,6 +353,8 @@ impl Provider for Actions {
                 Outcome::Spawn(vec![exe, "settings".into()])
             }
             Some(Run::ClearClipboard) => Outcome::ClearClipboard,
+            Some(Run::ShowClipboard) => Outcome::ShowClipboard,
+            Some(Run::EmptyTrash) => Outcome::EmptyTrash,
             Some(Run::SuperKey(take)) => Outcome::SuperKey(take),
             None => Outcome::Nothing,
         }
@@ -444,6 +458,29 @@ mod tests {
             p.activate(&open.unwrap()),
             Outcome::Spawn(vec!["cosmic-files".into(), "--trash".into()])
         );
+    }
+
+    #[test]
+    fn clipboard_lists_the_history_first() {
+        let mut p = actions();
+        for q in ["clipboard", "clip", "history"] {
+            let mut items = p.query(q);
+            items.sort_by_key(|i| std::cmp::Reverse(i.score));
+            let at = |key: &str| items.iter().position(|i| i.key == key);
+            let show = at("action:clipboard-history");
+            assert!(show < at("action:clear-clipboard") && show.is_some(), "{q}");
+            let first = &items[crate::app::default_selection(&items)];
+            assert_eq!(first.title, "Clipboard history", "{q}");
+            assert_eq!(p.activate(first), Outcome::ShowClipboard);
+        }
+    }
+
+    #[test]
+    fn empty_trash_asks_before_anything_is_deleted() {
+        let mut p = actions();
+        let items = p.query("empty trash");
+        let empty = items.iter().find(|i| i.title == "Empty Trash").unwrap();
+        assert_eq!(p.activate(empty), Outcome::EmptyTrash);
     }
 
     #[test]

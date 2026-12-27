@@ -19,6 +19,7 @@ mod app;
 mod clipboard;
 mod command_run;
 mod config;
+mod confirm;
 mod engine;
 mod frecency;
 mod fuzzy;

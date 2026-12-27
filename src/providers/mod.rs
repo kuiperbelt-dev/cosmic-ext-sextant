@@ -91,6 +91,10 @@ pub enum Outcome {
     },
     /// Empties the clipboard history, keeping pinned entries; the app does it, with Undo.
     ClearClipboard,
+    /// Lists the clipboard history; the app does it.
+    ShowClipboard,
+    /// Asks before the trash is emptied; the app does it.
+    EmptyTrash,
     /// Points Super at Sextant (true) or back; the app does it, with Undo.
     SuperKey(bool),
     /// The provider already did it (raised a window, say).
