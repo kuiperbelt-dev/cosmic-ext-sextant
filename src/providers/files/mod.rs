@@ -110,7 +110,7 @@ fn newest_first(
         dated.push((class, modified(&hit.path), hit));
     }
     // Stable, so matches of one class and time, and typo matches, stay as they came.
-    dated.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    dated.sort_by_key(|d| std::cmp::Reverse((d.0, d.1)));
     dated
         .into_iter()
         .take(LIMIT)
