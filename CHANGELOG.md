@@ -5,6 +5,7 @@
 - In a wide settings window, About opens beside the settings.
 - Settings stay in a column in the middle of a wide window.
 - With the desktop set to square corners, the rows in the launcher are square too.
+- About has a link to send feedback.
 
 ## 0.8.0 (2026-12-25)
 

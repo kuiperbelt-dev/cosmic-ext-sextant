@@ -139,7 +139,14 @@ fn about() -> About {
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
             ("Source code", REPOSITORY.to_owned()),
-            ("Support", format!("{REPOSITORY}/issues")),
+            (
+                "Send feedback",
+                concat!(
+                    "https://kuiperbelt.dev/feedback/#sextant-",
+                    env!("CARGO_PKG_VERSION")
+                )
+                .to_owned(),
+            ),
         ])
 }
 

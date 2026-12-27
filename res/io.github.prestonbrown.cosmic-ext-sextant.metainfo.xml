@@ -75,6 +75,7 @@
         <ul>
           <li>In a wide window, About opens beside the settings</li>
           <li>Rows follow the desktop's corner style</li>
+          <li>About has a link to send feedback</li>
         </ul>
       </description>
     </release>
