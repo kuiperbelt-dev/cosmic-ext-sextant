@@ -86,6 +86,19 @@ impl App {
     }
 }
 
+/// The start of our apps' IDs, and of the ones they had before.
+const OUR_IDS: (&str, &str) = ("dev.kuiperbelt.", "io.github.prestonbrown.");
+
+impl App {
+    /// The ID one of our apps had before this one. Its entry names it as the window class, for pins in the dock.
+    fn earlier_id(&self) -> Option<&str> {
+        let (now, before) = OUR_IDS;
+        self.wm_class
+            .as_deref()
+            .filter(|c| !self.no_display && self.id.starts_with(now) && c.starts_with(before))
+    }
+}
+
 /// Reads every application in `dirs`. An ID found in an earlier directory hides
 /// later ones, so `~/.local/share/applications` overrides the system copy.
 pub fn load(
@@ -179,6 +192,14 @@ impl Apps {
 
     pub fn len(&self) -> usize {
         self.apps.len()
+    }
+
+    /// The app with this ID, or else the one that had it before.
+    fn find(&self, id: &str) -> Option<usize> {
+        let apps = &self.apps;
+        apps.iter()
+            .position(|a| a.id == id)
+            .or_else(|| apps.iter().position(|a| a.earlier_id() == Some(id)))
     }
 
     fn item(&self, i: usize, score: u32) -> Item {
@@ -330,8 +351,20 @@ impl Provider for Apps {
 
     fn row(&self, key: &str) -> Option<Item> {
         let id = key.strip_prefix("app:")?;
-        let i = self.apps.iter().position(|a| a.id == id && !a.no_display)?;
+        let i = self.find(id).filter(|&i| !self.apps[i].no_display)?;
         Some(self.item(i, 0))
+    }
+
+    /// The apps whose earlier ID no installed entry has any more.
+    fn renamed_keys(&self) -> Vec<(String, String)> {
+        self.apps
+            .iter()
+            .filter_map(|app| {
+                let before = app.earlier_id()?;
+                (!self.apps.iter().any(|a| a.id == before))
+                    .then(|| (format!("app:{before}"), format!("app:{}", app.id)))
+            })
+            .collect()
     }
 
     fn window_ids(&self, key: &str) -> Vec<String> {
@@ -524,6 +557,37 @@ mod tests {
             apps.open_with_rows("mounter", &openers(&["edit"], true))
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_moved_app_answers_to_the_id_it_had() {
+        let moved = "Name=Cairn\nExec=cairn\nStartupWMClass=io.github.prestonbrown.cairn";
+        let apps = Apps::new(vec![
+            app("dev.kuiperbelt.Cairn", moved),
+            // Another maker's window class is not an earlier ID.
+            app(
+                "snap_firefox",
+                "Name=Firefox\nExec=firefox\nStartupWMClass=firefox",
+            ),
+        ]);
+        let row = apps.row("app:io.github.prestonbrown.cairn").unwrap();
+        assert_eq!(row.key, "app:dev.kuiperbelt.Cairn");
+        assert!(apps.row("app:firefox").is_none());
+        assert_eq!(
+            apps.renamed_keys(),
+            [(
+                "app:io.github.prestonbrown.cairn".to_string(),
+                "app:dev.kuiperbelt.Cairn".to_string()
+            )]
+        );
+        // While the earlier version is installed beside it, its picks stay its own.
+        let both = Apps::new(vec![
+            app("dev.kuiperbelt.Cairn", moved),
+            app("io.github.prestonbrown.cairn", "Name=Cairn\nExec=cairn"),
+        ]);
+        assert!(both.renamed_keys().is_empty());
+        let row = both.row("app:io.github.prestonbrown.cairn").unwrap();
+        assert_eq!(row.key, "app:io.github.prestonbrown.cairn");
     }
 
     #[test]

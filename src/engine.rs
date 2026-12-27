@@ -112,6 +112,7 @@ impl Engine {
     /// Adds a provider, replacing one already added with the same id.
     pub fn add(&mut self, provider: Box<dyn Provider + Send>) {
         let id = provider.id();
+        self.frecency.rename(&provider.renamed_keys());
         self.providers.retain(|p| p.id() != id);
         self.providers.push(provider);
     }

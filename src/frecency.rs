@@ -177,6 +177,27 @@ impl Frecency {
         }
     }
 
+    /// Moves what was picked under an earlier key to the key that has taken its place.
+    pub fn rename(&mut self, keys: &[(String, String)]) {
+        let mut changed = false;
+        for (before, now) in keys {
+            if let Some((count, last)) = self.picks.remove(before) {
+                let e = self.picks.entry(now.clone()).or_insert((0, 0));
+                e.0 = e.0.saturating_add(count);
+                e.1 = e.1.max(last);
+                changed = true;
+            }
+            for used in self.uses.used.iter_mut().filter(|u| u.0 == *before) {
+                used.0.clone_from(now);
+                changed = true;
+            }
+        }
+        if changed {
+            self.save();
+            self.save_uses();
+        }
+    }
+
     /// Forgets every pick.
     pub fn forget(&mut self) {
         self.picks.clear();
@@ -304,6 +325,33 @@ mod tests {
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
         assert_eq!((empty.picks("app:a"), empty.last_closed()), (0, None));
         assert!(!empty.was_asked("why is the sky blue"));
+    }
+
+    #[test]
+    fn picks_under_an_earlier_key_count_for_the_new_one_after_a_reload() {
+        let path =
+            std::env::temp_dir().join(format!("sextant-rename-{}/picks.tsv", std::process::id()));
+        let mut f = Frecency::load(path.clone());
+        for at in [NOW - 2 * DAY, NOW - DAY, NOW] {
+            f.record("app:old", at);
+        }
+        f.record("app:new", NOW - 5 * DAY);
+        f.record("app:other", NOW);
+        f.rename(&[("app:old".into(), "app:new".into())]);
+        crate::store::flush();
+        let again = Frecency::load(path.clone());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        assert_eq!(
+            (
+                again.picks("app:new"),
+                again.picks("app:old"),
+                again.picks("app:other")
+            ),
+            (4, 0, 1)
+        );
+        // The latest of the two last picks.
+        assert_eq!(again.keys(), ["app:new", "app:other"]);
+        assert_eq!(again.habits(NOW), HashSet::from(["app:new"]));
     }
 
     #[test]

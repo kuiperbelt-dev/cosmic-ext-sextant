@@ -2,8 +2,20 @@
 
 use std::process::Command;
 
+/// The program in a made-up home: every command looks for settings to take over.
+fn sextant() -> (Command, tempfile::TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-sextant"));
+    command.env("HOME", home.path());
+    for variable in ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"] {
+        command.env_remove(variable);
+    }
+    (command, home)
+}
+
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_cosmic-ext-sextant"))
+    let (mut command, _home) = sextant();
+    command
         .args(args)
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
@@ -44,7 +56,8 @@ fn without_a_compositor_serve_and_toggle_say_so_in_one_line_and_fail() {
     std::fs::create_dir_all(&dir).unwrap();
     let sock = dir.join("s.sock");
     for cmd in ["serve", "toggle"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-sextant"))
+        let (mut command, _home) = sextant();
+        let out = command
             .arg(cmd)
             .env("SEXTANT_SOCKET", &sock)
             .env("XDG_RUNTIME_DIR", &dir)
@@ -66,7 +79,8 @@ fn without_a_compositor_serve_and_toggle_say_so_in_one_line_and_fail() {
 fn quit_with_no_service_running_is_not_an_error() {
     let dir = std::env::temp_dir().join(format!("sextant-quit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-sextant"))
+    let (mut command, _home) = sextant();
+    let out = command
         .arg("quit")
         .env("SEXTANT_SOCKET", dir.join("none.sock"))
         .output()

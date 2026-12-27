@@ -68,7 +68,12 @@ pub struct Program {
     pub aliases: Vec<String>,
 }
 
-pub const SEXTANT: &str = "io.github.prestonbrown.cosmic-ext-sextant";
+pub const SEXTANT: &str = crate::app::APP_ID;
+
+/// Whether an ID is Sextant's own, now or before its last change.
+fn is_sextant(id: &str) -> bool {
+    id == SEXTANT || id == crate::carried::BEFORE
+}
 /// Names the scopes of commands typed into Sextant and of the terminals it opens for them,
 /// which are known by their own process names.
 pub const COMMAND_UNIT: &str = "sextant-command";
@@ -367,7 +372,7 @@ fn helps(name: &str, id: &str, apps: &[Desk]) -> bool {
 fn families(procs: &[Proc], by_pid: &HashMap<i32, &Proc>, apps: &[Desk]) -> HashMap<i32, i32> {
     let mut units: HashMap<&str, Vec<&Proc>> = HashMap::new();
     for p in procs {
-        if unit_app(&p.cgroup).is_some_and(|id| id != SEXTANT) && !server(p) {
+        if unit_app(&p.cgroup).is_some_and(|id| !is_sextant(&id)) && !server(p) {
             units.entry(&p.cgroup).or_default().push(p);
         }
     }
@@ -452,7 +457,7 @@ fn home(
     }
     // What runs in a terminal is its own program, not part of the terminal.
     if let Some(id) = unit_app(&p.cgroup)
-        && id != SEXTANT
+        && !is_sextant(&id)
         && let Some(&first) = family.get(&p.pid)
         && !chain(p, by_pid).any(on_pty)
     {
@@ -586,7 +591,7 @@ fn copies(processes: &[(i32, u64)], by_pid: &HashMap<i32, &Proc>) -> usize {
     let helper = |p: &Proc| HELPERS.iter().any(|h| p.name.to_lowercase().contains(h));
     let units: HashSet<&str> = own
         .values()
-        .filter(|p| unit_app(&p.cgroup).is_some_and(|id| id != SEXTANT))
+        .filter(|p| unit_app(&p.cgroup).is_some_and(|id| !is_sextant(&id)))
         .filter(|p| !helper(p) && !chain(p, by_pid).any(on_pty))
         .map(|p| p.cgroup.as_str())
         .collect();
@@ -624,7 +629,7 @@ pub fn programs(procs: &[Proc], windows: &[String], apps: &[Desk], me: Me) -> Ve
         }
     }
     for app_id in windows {
-        if app_id.is_empty() || app_id == SEXTANT {
+        if app_id.is_empty() || is_sextant(app_id) {
             continue;
         }
         let key = window_desk(apps, app_id)

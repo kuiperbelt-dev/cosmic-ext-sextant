@@ -11,7 +11,7 @@ use zbus::zvariant::Value;
 use crate::ipc::log;
 use crate::superkey::{self, Event, notifications};
 
-const APP: &str = "io.github.prestonbrown.cosmic-ext-sextant";
+const APP: &str = crate::app::APP_ID;
 /// The button's action; "default" is a click on the card itself.
 const ACTION: &str = "do";
 /// How long a card's button is answered.

@@ -1,0 +1,1 @@
+mv_conffile /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-sextant.desktop /etc/xdg/autostart/dev.kuiperbelt.Sextant.desktop 0.8.2~

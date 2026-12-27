@@ -2,6 +2,7 @@
 
 ## 0.8.1 (not released yet)
 
+- A new icon and a new app ID, dev.kuiperbelt.Sextant. Your settings and picks come along.
 - Before you type, Sextant lists the apps and actions you use most, recent searches and recent files. Delete takes a search off the list.
 - Recent files leave out temporary, hidden and build files, and one folder cannot fill the list. Both are settings.
 - The Apps and Actions filters list what you use most with nothing typed.

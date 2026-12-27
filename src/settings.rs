@@ -36,7 +36,7 @@ fn drawer_beside(width: f32, scale: f32) -> bool {
     width / scale >= SHARES_WITH_DRAWER
 }
 /// The app's id: the desktop file, the icon and the metainfo component.
-const ICON: &str = "io.github.prestonbrown.cosmic-ext-sextant";
+const ICON: &str = crate::app::APP_ID;
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// How long Check waits for `<tool> --version`.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -479,7 +479,7 @@ impl Application for Settings {
     type Executor = executor::Default;
     type Flags = bool;
     type Message = Message;
-    const APP_ID: &'static str = "io.github.prestonbrown.cosmic-ext-sextant.settings";
+    const APP_ID: &'static str = "dev.kuiperbelt.Sextant.settings";
 
     fn core(&self) -> &Core {
         &self.core

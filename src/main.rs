@@ -18,6 +18,7 @@ mod activation;
 mod ai;
 mod app;
 mod browser;
+mod carried;
 mod clipboard;
 mod command_run;
 mod config;
@@ -62,6 +63,9 @@ const USAGE: &str = "usage: cosmic-ext-sextant serve | toggle | show | hide | qu
 
 fn main() {
     let arg = std::env::args().nth(1);
+    if !carried::take_over(arg.as_deref()) {
+        return;
+    }
     let result: Result<(), Box<dyn std::error::Error>> = match arg.as_deref() {
         Some("serve") => serve(),
         Some("toggle") => send(Command::Toggle { sent_us: now_us() }, true).map_err(Into::into),

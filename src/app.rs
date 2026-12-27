@@ -34,7 +34,7 @@ use crate::view;
 
 mod start_page;
 
-pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-sextant";
+pub const APP_ID: &str = "dev.kuiperbelt.Sextant";
 /// Where the panel's top edge sits below the top of the screen.
 const PANEL_TOP: i32 = 140;
 

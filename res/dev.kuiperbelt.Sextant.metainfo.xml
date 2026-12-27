@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.cosmic-ext-sextant</id>
+  <id>dev.kuiperbelt.Sextant</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
@@ -33,28 +33,28 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-sextant.desktop</launchable>
+  <launchable type="desktop-id">dev.kuiperbelt.Sextant.desktop</launchable>
 
-  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-sextant</url>
-  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-sextant/issues</url>
-  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-sextant</url>
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-sextant</url>
+  <url type="bugtracker">https://github.com/kuiperbelt-dev/cosmic-ext-sextant/issues</url>
+  <url type="vcs-browser">https://github.com/kuiperbelt-dev/cosmic-ext-sextant</url>
 
   <screenshots>
     <screenshot type="default">
       <caption>Apps and open windows</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-sextant/v0.5.0/docs/images/launcher.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/launcher.png</image>
     </screenshot>
     <screenshot>
       <caption>A unit conversion</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-sextant/v0.5.0/docs/images/convert.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/convert.png</image>
     </screenshot>
     <screenshot>
       <caption>Clipboard history with a preview</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-sextant/v0.5.0/docs/images/clipboard.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/clipboard.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-sextant/v0.5.0/docs/images/settings.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/settings.png</image>
     </screenshot>
   </screenshots>
 
@@ -64,7 +64,12 @@
     <control>keyboard</control>
   </supports>
 
+  <replaces>
+    <id>io.github.prestonbrown.cosmic-ext-sextant</id>
+  </replaces>
+
   <provides>
+    <id>io.github.prestonbrown.cosmic-ext-sextant</id>
     <binary>cosmic-ext-sextant</binary>
   </provides>
 
@@ -80,6 +85,7 @@
           <li>In a wide window, About opens beside the settings</li>
           <li>Rows follow the desktop's corner style</li>
           <li>About has a link to send feedback</li>
+          <li>A new icon and app ID; your settings and picks come along</li>
         </ul>
       </description>
     </release>

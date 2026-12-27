@@ -999,6 +999,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmic-ext-new-id"
+version = "0.1.0"
+
+[[package]]
 name = "cosmic-ext-sextant"
 version = "0.8.1"
 dependencies = [
@@ -1006,6 +1010,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "cosmic-blur-shape",
+ "cosmic-ext-new-id",
  "ignore",
  "libc",
  "libcosmic",

@@ -322,6 +322,17 @@ fn a_program_sextant_launched_is_known_by_its_own_name() {
 }
 
 #[test]
+fn a_unit_under_the_new_id_is_sextant_s_own_too() {
+    let own = unit("app.slice/app-dev.kuiperbelt.Sextant@autostart.service");
+    let procs = [
+        systemd(),
+        proc(900, 100, "cosmic-ext-sextant", &own),
+        proc(91, 100, "Slicer.AppImage", &own),
+    ];
+    assert_eq!(names(&procs), ["Slicer"]);
+}
+
+#[test]
 fn an_interpreter_does_not_make_a_program_the_app_that_runs_on_it() {
     let procs = [
         systemd(),

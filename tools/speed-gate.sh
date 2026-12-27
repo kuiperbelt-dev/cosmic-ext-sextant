@@ -38,7 +38,7 @@ for _ in $(seq 100); do grep -q 'loaded .* apps' "$log" && break; sleep 0.05; do
 grep -q 'loaded .* apps' "$log" || { echo "speed-gate: apps never loaded; see $log" >&2; exit 2; }
 # SEXTANT_NO_START: if the service under test died, fail rather than start a
 # fresh one (which would run against the real home folders).
-ctl() { vdesk sh env SEXTANT_NO_START=1 SEXTANT_SOCKET="$sock" "$bin" "$1"; }
+ctl() { vdesk sh env SEXTANT_NO_START=1 SEXTANT_SOCKET="$sock" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data" "$bin" "$1"; }
 
 for _ in $(seq 20); do
   ctl show; sleep 0.3

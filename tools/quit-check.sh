@@ -419,7 +419,7 @@ dismiss
 
 say "--- with web search off, rows that wait are still not chosen"
 ctl quit; sleep 1
-setting=$WORK/config/cosmic/io.github.prestonbrown.cosmic-ext-sextant/v1
+setting=$WORK/config/cosmic/dev.kuiperbelt.Sextant/v1
 mkdir -p "$setting"
 echo '["Web"]' > "$setting/providers_off"
 serve

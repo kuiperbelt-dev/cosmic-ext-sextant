@@ -23,7 +23,7 @@ The pictures use made-up apps, files and clipboard entries.
 ## Install
 
 Download `cosmic-ext-sextant_<version>_amd64.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-sextant/releases) and install it:
+[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/releases) and install it:
 
 ```sh
 sudo apt install ./cosmic-ext-sextant_*_amd64.deb
@@ -42,7 +42,7 @@ You need a Rust toolchain that supports edition 2024, `just`, `pkg-config`, and 
 development packages `libxkbcommon-dev` and `libwayland-dev`.
 
 ```sh
-git clone https://github.com/prestonbrown/cosmic-ext-sextant
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-sextant
 cd cosmic-ext-sextant
 just package                       # builds ../cosmic-ext-sextant_<version>_amd64.deb
 sudo apt install ../cosmic-ext-sextant_*_amd64.deb
@@ -55,7 +55,7 @@ C library (glibc); the release package is built on Ubuntu 24.04 for that reason.
 ## Requirements
 
 - A COSMIC session. Sextant uses COSMIC's window list and shortcut settings.
-- Optional: [cosmic-ext-previewer](https://github.com/prestonbrown/cosmic-ext-previewer)
+- Optional: [cosmic-ext-previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer)
   for the Alt + Space file preview, and for the pictures of files in the list and the preview pane.
 - Optional: `plocate` (file search before the first scan ends) and `xdg-utils` (`xdg-open`
   opens files, links and mail).
@@ -197,7 +197,7 @@ Other programs that run only when you ask:
 
 | Where | What |
 |---|---|
-| `~/.config/cosmic/io.github.prestonbrown.cosmic-ext-sextant/` | Settings |
+| `~/.config/cosmic/dev.kuiperbelt.Sextant/` | Settings |
 | `~/.local/share/cosmic-ext-sextant/clipboard/` | Clipboard history |
 | `~/.local/state/cosmic-ext-sextant/` | Search history, commands run with `>`, how often you picked results, whether the Super key question was asked |
 | `~/.cache/cosmic-ext-sextant/` | The last exchange rates |
