@@ -372,7 +372,8 @@ fn plocate(query: &str, root: &Path) -> Vec<Hit> {
     }
     let Ok(out) = std::process::Command::new("plocate")
         .args(["-i", "-l", "2000", "--"])
-        .args(&words)
+        // As typed: plocate matches accents as they are written.
+        .args(query.split_whitespace())
         .output()
     else {
         return Vec::new();

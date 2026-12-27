@@ -1,13 +1,14 @@
 //! An in-memory index of file and folder names under one root.
 //!
-//! Names live in two parallel arenas: the names as written, and a folded copy
-//! of the same byte length for case-insensitive substring search, so a query
-//! scans one contiguous buffer and maps each hit back to its entry. About 12
-//! bytes per entry plus twice the name bytes: a 570k-file home is ~30 MB.
+//! Names live in two arenas: the names as written, and a folded copy without
+//! case or accents for substring search, so a query scans one contiguous
+//! buffer and maps each hit back to its entry. About 20 bytes per entry plus
+//! twice the name bytes: a 570k-file home is ~35 MB.
 
 use std::path::{Path, PathBuf};
 
 use memchr::memmem;
+use nucleo_matcher::chars::normalize;
 
 use crate::fuzzy::{Typos, keep_typo_order};
 
@@ -19,9 +20,12 @@ const SKIP_DIRS: &[&str] = &["node_modules", "__pycache__"];
 struct Entry {
     /// Index of the parent folder's entry; `u32::MAX` for children of the root.
     parent: u32,
-    /// Byte offset of the name in both arenas.
+    /// Byte offset and length of the name as written.
     start: u32,
     len: u16,
+    /// The same in the folded arena, where accented letters are shorter.
+    folded_start: u32,
+    folded_len: u16,
     dir: bool,
 }
 
@@ -29,7 +33,7 @@ pub struct Index {
     root: PathBuf,
     entries: Vec<Entry>,
     names: String,
-    /// `names` folded for matching, byte for byte the same length.
+    /// `names` folded for matching.
     folded: Vec<u8>,
 }
 
@@ -42,18 +46,18 @@ pub struct Hit {
     pub score: u32,
 }
 
-/// Lowercases `s`, keeping its byte length so offsets line up: characters
-/// whose lowercase form is a different size are left as they are.
+/// `s` in lower case without accents, as names and queries are compared. Accents typed
+/// as separate marks are dropped too.
 pub fn fold(s: &str) -> String {
     s.chars()
+        .filter(|c| !matches!(c, '\u{300}'..='\u{36f}'))
         .map(|c| {
+            let c = normalize(c);
             let mut lower = c.to_lowercase();
             match (lower.next(), lower.next()) {
                 // Final sigma searches as a plain sigma, as "ΟΔΟΣ" folds to.
                 (Some('ς'), None) => 'σ',
-                (Some(l), None) if l.len_utf8() == c.len_utf8() => l,
-                // Characters whose lower case has another byte length (ẞ, İ,
-                // the Kelvin sign) stay as they are, so offsets line up.
+                (Some(l), None) => l,
                 _ => c,
             }
         })
@@ -133,14 +137,17 @@ impl Index {
 
     fn push(&mut self, parent: u32, name: &str, dir: bool) -> u32 {
         let id = self.entries.len() as u32;
+        let folded = fold(name);
         self.entries.push(Entry {
             parent,
             start: self.names.len() as u32,
             len: name.len() as u16,
+            folded_start: self.folded.len() as u32,
+            folded_len: folded.len() as u16,
             dir,
         });
         self.names.push_str(name);
-        self.folded.extend_from_slice(fold(name).as_bytes());
+        self.folded.extend_from_slice(folded.as_bytes());
         // A separator no query can match, so a hit never spans two names.
         self.names.push('\0');
         self.folded.push(0);
@@ -152,7 +159,7 @@ impl Index {
     }
 
     fn folded_name(&self, e: &Entry) -> &[u8] {
-        &self.folded[e.start as usize..e.start as usize + e.len as usize]
+        &self.folded[e.folded_start as usize..][..e.folded_len as usize]
     }
 
     pub fn path(&self, id: usize) -> PathBuf {
@@ -207,7 +214,7 @@ impl Index {
         let mut buf = Vec::new();
         let mut scored: Vec<(u32, u32, usize)> = Vec::new();
         for (id, e) in self.entries.iter().enumerate() {
-            let name = &folded[e.start as usize..e.start as usize + e.len as usize];
+            let name = &folded[e.folded_start as usize..][..e.folded_len as usize];
             let class = typos.class(
                 |_| name,
                 |i| finders[i].find(name.as_bytes()).is_some(),
@@ -240,7 +247,7 @@ impl Index {
         let mut last = usize::MAX;
         for at in finder.find_iter(&self.folded) {
             // The entry whose name holds this offset: the last one starting at or before it.
-            let id = self.entries.partition_point(|e| e.start as usize <= at) - 1;
+            let id = self.entries.partition_point(|e| e.folded_start as usize <= at) - 1;
             if id == last {
                 continue;
             }
@@ -444,13 +451,25 @@ mod tests {
     }
 
     #[test]
-    fn folding_keeps_byte_offsets_and_matches_non_ascii() {
-        assert_eq!(fold("Ärger İst"), "ärger İst");
-        assert_eq!(fold("Ärger İst").len(), "Ärger İst".len());
-        let (root, ix) = tree(&["Fotos/Ärger.jpg"]);
-        let hits = ix.search("ärger", 10);
+    fn names_match_with_or_without_their_accents() {
+        assert_eq!(fold("Ärger Résumé"), "arger resume");
+        // The second name spells its accents as separate marks.
+        let (root, ix) = tree(&["Résumé.odt", "Cafe\u{301} menu.pdf", "zebra.txt"]);
+        let found = |q| {
+            let hits = ix.search(q, 10);
+            hits.iter().map(|h| h.name.clone()).collect::<Vec<_>>()
+        };
+        let (plain, accented, menu, after) = (
+            found("resume"),
+            found("résumé"),
+            found("cafe menu"),
+            found("zebra"),
+        );
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(names(&hits), ["Ärger.jpg"]);
+        assert_eq!(plain, ["Résumé.odt"]);
+        assert_eq!(accented, ["Résumé.odt"]);
+        assert_eq!(menu, ["Cafe\u{301} menu.pdf"]);
+        assert_eq!(after, ["zebra.txt"]);
     }
 
     #[test]
