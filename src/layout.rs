@@ -83,6 +83,9 @@ pub const FACT_LABEL_WIDTH: f32 = 72.0;
 pub const ANSWER_LINE_GAP: u16 = 2;
 /// Lines of body text (a clipboard entry, related conversions) shown at most.
 pub const PANE_BODY_LINES: usize = 5;
+/// Whole lines of a copied text that fit under its keys and facts, and their height.
+pub const PANE_TEXT_LINES: u16 = 12;
+pub const PANE_TEXT_LINE: u16 = 18;
 /// Horizontal padding of the AI answer panel.
 pub const AI_PAD_X: u16 = 16;
 /// The answer value's size in the pane, and the smallest it shrinks to.

@@ -937,6 +937,31 @@ fn item_pane<'a>(
         ),
     };
     let mut column = widget::Column::new();
+    if preview.text_source.is_some() {
+        // The text says what the entry is, so it has no heading.
+        if let Some(d) = description {
+            column = column.push(pane_text(d, pal.muted));
+        }
+        let text = widget::text(preview.body.join("\n"))
+            .size(layout::PANE_TEXT_SIZE)
+            .wrapping(Wrapping::WordOrGlyph)
+            .line_height(cosmic::iced::widget::text::LineHeight::Absolute(
+                layout::PANE_TEXT_LINE.into(),
+            ))
+            .class(text_color(pal.text));
+        return column
+            .push(pane_rest(pal, item, preview, preview_key))
+            .push(widget::Space::new().height(layout::PANE_BLOCK_GAP))
+            .push(
+                widget::container(text)
+                    .width(Length::Fill)
+                    .height(Length::Fixed(
+                        (layout::PANE_TEXT_LINES * layout::PANE_TEXT_LINE) as f32,
+                    ))
+                    .clip(true),
+            )
+            .into();
+    }
     let has_picture = preview.picture_source.is_some() || preview.thumbnail.is_some();
     if has_picture {
         column = column
@@ -1027,7 +1052,7 @@ fn pane_rest<'a>(
 ) -> Element<'a, Message> {
     let mut column = widget::Column::new().spacing(layout::PANE_LINE_GAP);
     let block_gap = || widget::Space::new().height(layout::PANE_BLOCK_GAP - layout::PANE_LINE_GAP);
-    if !preview.body.is_empty() {
+    if !preview.body.is_empty() && preview.text_source.is_none() {
         column = column.push(block_gap());
         for line in &preview.body {
             column = column.push(pane_text(line.as_str(), pal.muted));

@@ -125,6 +125,9 @@ pub struct Preview {
     pub title: Option<String>,
     /// One line under the title.
     pub description: Option<String>,
+    /// The file holding all of a copied text, read off the UI thread. It takes the body's place
+    /// and fills what is left of the pane.
+    pub text_source: Option<std::path::PathBuf>,
     /// Lines of text below the actions: a clipboard entry, related conversions.
     pub body: Vec<String>,
     /// Label and value pairs at the bottom.

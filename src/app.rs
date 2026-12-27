@@ -1655,6 +1655,7 @@ impl Sextant {
         {
             preview.picture_source = Some(path.to_path_buf());
         }
+        let text_source = preview.text_source.clone();
         let generation = self.pane.fill(item.clone(), preview);
         if let Some(at) = self.applied_at.filter(|_| self.trace) {
             let ms = at.elapsed().as_secs_f64() * 1000.0;
@@ -1681,6 +1682,10 @@ impl Sextant {
             let path = std::path::PathBuf::from(&item.key);
             Some(Box::new(move || {
                 (Vec::new(), crate::providers::files::metadata_facts(&path))
+            }))
+        } else if let Some(path) = text_source {
+            Some(Box::new(move || {
+                (crate::clipboard::shown_text(&path), Vec::new())
             }))
         } else if item.kind == Kind::Answer {
             let slow = self.slow_answers.clone();

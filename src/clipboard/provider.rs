@@ -239,9 +239,36 @@ impl Provider for Clipboard {
             picture_source: (e.content == Content::Image
                 && e.image_size().is_none_or(|(w, h)| within_cap(w, h)))
             .then(|| self.dir.join(store::blob_name(e.id))),
+            text_source: (e.content == Content::Text)
+                .then(|| self.dir.join(store::blob_name(e.id))),
             ..Preview::default()
         }
     }
+}
+
+/// As much of a copied text as the pane can show: no screen is taller or wider than this.
+const SHOWN_BYTES: u64 = 4096;
+const SHOWN_LINES: usize = 40;
+
+/// The beginning of the stored text at `path`, as lines; empty when it cannot be read.
+pub fn shown_text(path: &std::path::Path) -> Vec<String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(path)
+        .and_then(|f| f.take(SHOWN_BYTES).read_to_end(&mut bytes));
+    if read.is_err() {
+        return Vec::new();
+    }
+    // A character cut in two at the end is left out.
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text.into(),
+        Err(e) if e.error_len().is_none() => String::from_utf8_lossy(&bytes[..e.valid_up_to()]),
+        Err(_) => String::from_utf8_lossy(&bytes),
+    };
+    text.lines()
+        .take(SHOWN_LINES)
+        .map(|l| l.trim_end().replace('\t', "    "))
+        .collect()
 }
 
 /// A MIME type without its parameters: `text/plain;charset=utf-8` is `text/plain`.
@@ -442,6 +469,19 @@ mod tests {
 
     fn titles(items: &[Item]) -> Vec<&str> {
         items.iter().map(|i| i.title.as_str()).collect()
+    }
+
+    #[test]
+    fn the_pane_reads_the_whole_start_of_a_copied_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("1.blob");
+        let long = "x".repeat(400);
+        std::fs::write(&file, format!("first\n\tsecond  \n\n{long}\n")).unwrap();
+        assert_eq!(shown_text(&file), ["first", "    second", "", long.as_str()]);
+        // 4095 bytes and then a two-byte letter, which the limit would cut.
+        std::fs::write(&file, format!("{}é and more", "a".repeat(4095))).unwrap();
+        assert_eq!(shown_text(&file), ["a".repeat(4095)]);
+        assert!(shown_text(&dir.path().join("gone")).is_empty());
     }
 
     #[test]

@@ -7,4 +7,4 @@
 mod kit;
 mod provider;
 
-pub use provider::{Clipboard, Controls, format_bytes, is_pinned, with_pin};
+pub use provider::{Clipboard, Controls, format_bytes, is_pinned, shown_text, with_pin};

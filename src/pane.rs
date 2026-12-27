@@ -70,6 +70,10 @@ impl PaneSlot {
             return false;
         };
         f.shown = f.base.clone();
+        // A copied text's lines are the text itself, not additions to the first ones.
+        if f.base.text_source.is_some() && !body.is_empty() {
+            f.shown.body.clear();
+        }
         f.shown.body.extend(body);
         f.shown.facts.extend(facts);
         true
