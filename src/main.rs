@@ -14,8 +14,10 @@
 #[macro_use]
 mod say;
 mod accounts;
+mod activation;
 mod ai;
 mod app;
+mod browser;
 mod clipboard;
 mod command_run;
 mod config;

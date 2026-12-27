@@ -2,6 +2,8 @@
 
 ## 0.8.1 (not released yet)
 
+- "Search the web" uses the search engine chosen in your default browser.
+- Apps, files and searches opened from Sextant come to the front.
 - In a wide settings window, About opens beside the settings.
 - Settings stay in a column in the middle of a wide window.
 - With the desktop set to square corners, the rows in the launcher are square too.

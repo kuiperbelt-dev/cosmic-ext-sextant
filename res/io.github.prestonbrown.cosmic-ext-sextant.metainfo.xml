@@ -71,8 +71,10 @@
   <releases>
     <release version="0.8.1" date="2026-12-26">
       <description>
-        <p>The settings window and the corners of the launcher's rows.</p>
+        <p>Web searches and the settings window.</p>
         <ul>
+          <li>"Search the web" uses the search engine chosen in your browser</li>
+          <li>What you open from Sextant comes to the front</li>
           <li>In a wide window, About opens beside the settings</li>
           <li>Rows follow the desktop's corner style</li>
           <li>About has a link to send feedback</li>

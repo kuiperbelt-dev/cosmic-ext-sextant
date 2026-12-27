@@ -85,6 +85,11 @@ pub enum Outcome {
         terminal: bool,
     },
     Copy(String),
+    /// Starts the browser (argv), in its own scope as an app is.
+    Browse {
+        argv: Vec<String>,
+        app_id: String,
+    },
     /// Starts a program (argv), detached.
     Spawn(Vec<String>),
     /// Runs a shell command.

@@ -122,6 +122,8 @@ pub enum Message {
     /// A copied image decoded and scaled for its row and the pane, for the row with this key;
     /// none when the stored image could not be read.
     Picture(String, u64, Option<Thumb>),
+    /// The activation token for what Enter started, or none when the wait is over.
+    Token(u64, Option<String>),
     Done,
     /// A provider finished loading in the background.
     Loaded(Loaded),
@@ -202,6 +204,8 @@ pub struct Sextant {
     /// A permanent, invisible 1×1 surface; see [`anchor_surface`].
     anchor: window::Id,
     surface: Option<window::Id>,
+    /// What Enter started, and the surface it was started from, awaiting its token.
+    opening: crate::activation::Pending<(Outcome, window::Id)>,
     query: String,
     engine: Engine,
     results: Vec<Item>,
@@ -754,6 +758,25 @@ impl Sextant {
         self.ai = None;
     }
 
+    /// Carries out `outcome` and hides. What starts a program first asks for a token
+    /// while the surface is still there.
+    fn open(&mut self, outcome: Outcome) -> Task<Message> {
+        let starts = matches!(
+            outcome,
+            Outcome::Launch { .. }
+                | Outcome::Browse { .. }
+                | Outcome::Spawn(_)
+                | Outcome::Command(_)
+        );
+        match self.surface {
+            Some(id) if starts => {
+                let n = self.opening.hold((outcome, id));
+                crate::activation::request(APP_ID, id, n, Message::Token)
+            }
+            _ => Task::batch([run(outcome, None), self.hide()]),
+        }
+    }
+
     fn hide(&mut self) -> Task<Message> {
         let later = if keeps_undo(self.notice.as_ref(), &self.deleted) {
             self.notice_n += 1;
@@ -858,6 +881,7 @@ impl Application for Sextant {
             core,
             anchor,
             surface: None,
+            opening: Default::default(),
             query: String::new(),
             engine,
             results: Vec::new(),
@@ -1276,6 +1300,8 @@ impl Sextant {
                 }
                 self.choose_app(*file, openers)
             }
+            // Enter again while the first one waits for its token starts nothing more.
+            Message::Activate | Message::Reveal if self.opening.waiting() => Task::none(),
             Message::Activate | Message::Reveal if self.open_with.is_some() => {
                 let (Some(choosing), Some(app)) =
                     (&self.open_with, self.results.get(self.selected))
@@ -1287,7 +1313,7 @@ impl Sextant {
                     return Task::none();
                 }
                 self.history.push(&choosing.back.query);
-                Task::batch([run(outcome), self.hide()])
+                self.open(outcome)
             }
             Message::Activate if self.confirm.is_some() => {
                 match chosen(&self.results, self.selected, self.moved)
@@ -1295,7 +1321,7 @@ impl Sextant {
                 {
                     Some(crate::confirm::DELETE_KEY) => {
                         let empty = ["gio", "trash", "--empty"].map(str::to_string).to_vec();
-                        Task::batch([run(Outcome::Spawn(empty)), self.hide()])
+                        Task::batch([run(Outcome::Spawn(empty), None), self.hide()])
                     }
                     Some(_) => self.refresh(),
                     None => Task::none(),
@@ -1308,7 +1334,7 @@ impl Sextant {
                     .is_some_and(|a| a.error.as_deref().is_some_and(points_to_settings)) =>
             {
                 let open = crate::providers::actions::open_settings();
-                Task::batch([run(open), self.hide()])
+                self.open(open)
             }
             Message::Activate if self.ai.is_some() => {
                 // Enter on a finished answer copies it.
@@ -1317,7 +1343,7 @@ impl Sextant {
                 };
                 let text = ai.text.trim().to_string();
                 self.history.push(&self.query);
-                Task::batch([run(Outcome::Copy(text)), self.hide()])
+                Task::batch([run(Outcome::Copy(text), None), self.hide()])
             }
             Message::Activate
                 if self
@@ -1387,10 +1413,10 @@ impl Sextant {
                     }
                     _ => {}
                 }
-                let act = match outcome {
+                match outcome {
                     Outcome::Command(command) => {
                         self.record_command(&command);
-                        run(Outcome::Command(command))
+                        self.open(Outcome::Command(command))
                     }
                     Outcome::Stop { force, program } => {
                         crate::providers::programs::stop::start(
@@ -1398,14 +1424,13 @@ impl Sextant {
                             *program,
                             self.programs.clone(),
                         );
-                        Task::none()
+                        self.hide()
                     }
                     outcome => {
                         self.history.push(&self.query);
-                        run(outcome)
+                        self.open(outcome)
                     }
-                };
-                Task::batch([act, self.hide()])
+                }
             }
             Message::LateFiles(n, items) | Message::LateResults(n, items)
                 if n == self.file_search
@@ -1498,13 +1523,22 @@ impl Sextant {
                         return self.update(Message::Activate);
                     };
                     self.history.push(&self.query);
-                    let act = run(outcome);
-                    return Task::batch([act, self.hide()]);
+                    return self.open(outcome);
                 };
                 let outcome = crate::providers::files::reveal(item);
                 self.history.push(&self.query);
-                let act = run(outcome);
-                Task::batch([act, self.hide()])
+                self.open(outcome)
+            }
+            Message::Token(n, token) => {
+                let Some((outcome, asked_of)) = self.opening.take(n) else {
+                    return Task::none();
+                };
+                let hide = if self.surface == Some(asked_of) {
+                    self.hide()
+                } else {
+                    Task::none()
+                };
+                Task::batch([run(outcome, token), hide])
             }
             Message::Done => Task::none(),
             Message::Loaded(Loaded(slot)) => {
@@ -2343,22 +2377,27 @@ fn now_secs() -> u64 {
     (now_us() / 1_000_000) as u64
 }
 
-/// Carries out what a provider decided Enter does.
-fn run(outcome: Outcome) -> Task<Message> {
+/// Carries out what a provider decided Enter does; `token` goes to what it starts.
+fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
     match outcome {
         Outcome::Launch {
             exec,
             app_id,
             terminal,
         } => cosmic::task::future(async move {
-            crate::launch::app(&exec, &app_id, terminal).await;
+            crate::launch::app(&exec, &app_id, terminal, token.as_deref()).await;
             Message::Done
         }),
         Outcome::Copy(text) => cosmic::iced::clipboard::write(text),
+        Outcome::Browse { argv, app_id } => cosmic::task::future(async move {
+            crate::launch::scoped(&argv, &app_id, token.as_deref()).await;
+            Message::Done
+        }),
         Outcome::Spawn(argv) => cosmic::task::future(async move {
             if let Some((program, args)) = argv.split_first() {
                 let mut cmd = std::process::Command::new(program);
                 cmd.args(args);
+                crate::activation::with_token(&mut cmd, token.as_deref());
                 if !crate::launch::detached(cmd).await {
                     log(&format!("could not start {program}"));
                 }
@@ -2366,7 +2405,7 @@ fn run(outcome: Outcome) -> Task<Message> {
             Message::Done
         }),
         Outcome::Command(command) => cosmic::task::future(async move {
-            crate::command_run::open(command).await;
+            crate::command_run::open(command, token).await;
             Message::Done
         }),
         // Carried out by the app, which holds the window list.
