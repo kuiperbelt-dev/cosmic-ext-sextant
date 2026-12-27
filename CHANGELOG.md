@@ -7,6 +7,7 @@
 - With the desktop set to square corners, the rows in the launcher are square too.
 - About has a link to send feedback.
 - Typing "trash" opens the trash. Empty Trash and Clear Clipboard History are only done once you move to them.
+- "80 + 20%" is 96: a percentage added or taken off is of the first number. Amounts of money show two decimals.
 
 ## 0.8.0 (2026-12-25)
 

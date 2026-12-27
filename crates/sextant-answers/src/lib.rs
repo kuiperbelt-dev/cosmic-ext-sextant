@@ -7,7 +7,8 @@ mod calc;
 mod related;
 mod time;
 
-pub use calc::{Calculator, Eval, Rates};
+pub use calc::{Calculator, Eval};
+pub use calc_engine::Rates;
 pub use related::connector;
 pub use time::time_answer;
 

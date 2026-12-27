@@ -1,9 +1,8 @@
-//! Math, unit conversion and currency, on top of fend-core.
+//! Math, unit conversion and currency, on top of calc-engine.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use calc_engine::{Context, ErrorKind, Kind, Locale, Options, Rates, evaluate};
 
 use crate::Answer;
 
@@ -11,105 +10,8 @@ use crate::Answer;
 const EVAL_BUDGET: Duration = Duration::from_millis(2);
 /// Longest result text kept; anything longer is not a quick answer.
 const MAX_RESULT_LEN: usize = 200;
-/// Significant digits kept when fend reports an approximate result.
-const SIGNIFICANT_DIGITS: i32 = 6;
-
-/// EUR-based exchange rates (units of a currency per 1 EUR) and their date.
-#[derive(Debug, Clone)]
-pub struct Rates {
-    date: String,
-    per_eur: Arc<HashMap<String, f64>>,
-}
-
-impl Rates {
-    /// Parses the ECB daily feed. `<Cube time='2026-12-17'>` wraps
-    /// `<Cube currency='USD' rate='1.0432'/>` entries; EUR itself is 1.
-    pub fn from_ecb_xml(xml: &str) -> Option<Rates> {
-        let date = attr_after(xml, "time=")?;
-        let mut per_eur = HashMap::new();
-        let mut rest = xml;
-        while let Some(i) = rest.find("currency=") {
-            rest = &rest[i..];
-            let code = attr_after(rest, "currency=")?;
-            let rate: f64 = attr_after(rest, "rate=")?.parse().ok()?;
-            if rate > 0.0 && rate.is_finite() {
-                per_eur.insert(code.to_ascii_uppercase(), rate);
-            }
-            rest = &rest["currency=".len()..];
-        }
-        if per_eur.is_empty() {
-            return None;
-        }
-        per_eur.insert("EUR".into(), 1.0);
-        Some(Rates {
-            date: date.to_string(),
-            per_eur: Arc::new(per_eur),
-        })
-    }
-
-    /// The date the rates are for, e.g. "2026-12-17".
-    pub fn date(&self) -> &str {
-        &self.date
-    }
-
-    /// For tests and a cached copy: (ISO code, units per 1 EUR).
-    pub fn from_pairs(date: &str, pairs: &[(&str, f64)]) -> Rates {
-        let mut per_eur: HashMap<String, f64> = pairs
-            .iter()
-            .map(|(c, r)| (c.to_ascii_uppercase(), *r))
-            .collect();
-        per_eur.insert("EUR".into(), 1.0);
-        Rates {
-            date: date.to_string(),
-            per_eur: Arc::new(per_eur),
-        }
-    }
-}
-
-/// The quoted value following `key` (key='v' or key="v"), searching from the start of `s`.
-fn attr_after<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let at = s.find(key)? + key.len();
-    let rest = &s[at..];
-    let quote = rest.chars().next().filter(|c| *c == '\'' || *c == '"')?;
-    let body = &rest[1..];
-    Some(&body[..body.find(quote)?])
-}
-
-struct RateLookup {
-    per_eur: Arc<HashMap<String, f64>>,
-    used: Arc<AtomicBool>,
-}
-
-impl fend_core::ExchangeRateFnV2 for RateLookup {
-    fn relative_to_base_currency(
-        &self,
-        currency: &str,
-        _options: &fend_core::ExchangeRateFnV2Options,
-    ) -> Result<f64, Box<dyn std::error::Error + Send + Sync + 'static>> {
-        let rate = self
-            .per_eur
-            .get(&currency.to_ascii_uppercase())
-            .ok_or_else(|| format!("no rate for {currency}"))?;
-        self.used.store(true, Ordering::Relaxed);
-        Ok(*rate)
-    }
-}
-
-/// Interrupts fend at a deadline and remembers that it did.
-struct Deadline {
-    at: Instant,
-    fired: AtomicBool,
-}
-
-impl fend_core::Interrupt for Deadline {
-    fn should_interrupt(&self) -> bool {
-        let over = Instant::now() >= self.at;
-        if over {
-            self.fired.store(true, Ordering::Relaxed);
-        }
-        over
-    }
-}
+/// Significant digits of an approximate result. A large one keeps every digit before the point.
+const SIGNIFICANT_DIGITS: usize = 6;
 
 /// The outcome of one evaluation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,9 +26,7 @@ pub enum Eval {
 /// Evaluates math, unit and currency queries.
 #[derive(Clone)]
 pub struct Calculator {
-    /// A bare fend context; every query evaluates on a clone of it.
-    template: fend_core::Context,
-    rates: Option<Rates>,
+    context: Context,
 }
 
 impl Default for Calculator {
@@ -138,14 +38,18 @@ impl Default for Calculator {
 impl Calculator {
     pub fn new() -> Calculator {
         Calculator {
-            template: fend_core::Context::new(),
-            rates: None,
+            context: Context::with_options(Options {
+                digits: SIGNIFICANT_DIGITS,
+                // Period decimal point and no grouping: the answer is copied as shown.
+                locale: Locale::plain(),
+                ..Options::default()
+            }),
         }
     }
 
-    /// Replaces the rates fend uses for currency conversion.
+    /// Replaces the rates used for currency conversion.
     pub fn set_rates(&mut self, rates: Rates) {
-        self.rates = Some(rates);
+        self.context.set_rates(rates);
     }
 
     /// The answer for a math, unit or currency query; None for anything else,
@@ -157,7 +61,7 @@ impl Calculator {
         }
     }
 
-    /// Evaluates `query`, giving up after `budget` (the retry for tiny results shares it).
+    /// Evaluates `query`, giving up after `budget`.
     pub fn evaluate_within(&self, query: &str, budget: Duration) -> Eval {
         let trimmed = query.trim();
         // Every real query has a digit; this rejects words like "e" or "pi" cheaply.
@@ -165,67 +69,54 @@ impl Calculator {
         {
             return Eval::NotAnswer;
         }
-        let input = self.normalize_currency(trimmed);
-        let rates_used = Arc::new(AtomicBool::new(false));
-        let deadline = Deadline {
-            at: Instant::now() + budget,
-            fired: AtomicBool::new(false),
-        };
-        let run = |input: &str| -> Result<String, Eval> {
-            let mut context = self.template.clone();
-            if let Some(rates) = &self.rates {
-                context.set_exchange_rate_handler_v2(RateLookup {
-                    per_eur: rates.per_eur.clone(),
-                    used: rates_used.clone(),
-                });
-            }
-            match fend_core::evaluate_with_interrupt(input, &mut context, &deadline) {
-                Ok(r) => Ok(r.get_main_result().trim().to_string()),
-                Err(_) if deadline.fired.load(Ordering::Relaxed) => Err(Eval::OutOfTime),
-                Err(_) => Err(Eval::NotAnswer),
-            }
-        };
-        let mut text = match run(&input) {
-            Ok(t) => t,
-            Err(e) => return e,
-        };
-        // fend prints a tiny approximate value as "approx. 0"; asking for significant
-        // figures makes it show the digits.
-        if text.starts_with("approx.") && tidy_result(&text).split(' ').next() == Some("0") {
-            text = match run(&format!("({input}) to {SIGNIFICANT_DIGITS} sf")) {
-                Ok(t) => t,
-                Err(e) => return e,
-            };
+        let input = self.give_a_target(trimmed);
+        let mut context = self.context.clone();
+        let mut options = context.options().clone();
+        options.time_limit = Some(budget);
+        context.set_options(options.clone());
+        let mut result = evaluate(&input, &context);
+        // The engine writes an approximate number with more digits before the point than it keeps as
+        // 3.33333e6; show it in full.
+        if let Ok(a) = &result
+            && a.approximate
+            && a.kind != Kind::Other
+            && let Some(v) = a.value
+            && v.abs() >= 1e6
+            && v.abs() < 1e15
+        {
+            options.digits = v.abs().log10().floor() as usize + 1;
+            context.set_options(options);
+            result = evaluate(&input, &context);
         }
-        if text.is_empty()
-            || text.len() > MAX_RESULT_LEN
-            || text.eq_ignore_ascii_case(&input)
-            || text.eq_ignore_ascii_case(trimmed)
+        let answer = match result {
+            Ok(a) => a,
+            Err(e) if e.kind == ErrorKind::Timeout => return Eval::OutOfTime,
+            Err(_) => return Eval::NotAnswer,
+        };
+        let value = answer.text;
+        if value.is_empty()
+            || value.len() > MAX_RESULT_LEN
+            || value.eq_ignore_ascii_case(&input)
+            || value.eq_ignore_ascii_case(trimmed)
         {
             return Eval::NotAnswer;
         }
-        let value = tidy_result(&text);
-        let detail = rates_used
-            .load(Ordering::Relaxed)
-            .then_some(self.rates.as_ref())
-            .flatten()
-            .map(|r| format!("ECB rates from {}", r.date()));
+        let detail = answer.rates_date.map(|d| format!("ECB rates from {d}"));
         Eval::Answer(Answer { value, detail })
     }
 
-    /// Rewrites currency symbols and names fend does not know to ISO codes,
-    /// and gives a bare amount a target: USD, or EUR when it is already USD.
-    fn normalize_currency(&self, query: &str) -> String {
+    /// Gives a bare amount of money a target: USD, or EUR when it is already USD.
+    fn give_a_target(&self, query: &str) -> String {
         let rewritten = rewrite_currency_words(query);
-        let Some(rates) = &self.rates else {
-            return rewritten;
+        let Some(rates) = self.context.rates() else {
+            return query.to_string();
         };
         match bare_amount(&rewritten) {
-            Some(code) if rates.per_eur.contains_key(&code) => {
+            Some(code) if rates.has(&code) => {
                 let target = if code == "USD" { "EUR" } else { "USD" };
                 format!("{rewritten} to {target}")
             }
-            _ => rewritten,
+            _ => query.to_string(),
         }
     }
 }
@@ -294,41 +185,6 @@ fn bare_amount(input: &str) -> Option<String> {
     Some(code.to_ascii_uppercase())
 }
 
-/// Drops fend's "approx. " prefix and rounds the number in an approximate result.
-fn tidy_result(text: &str) -> String {
-    let Some(rest) = text.strip_prefix("approx.") else {
-        return text.to_string();
-    };
-    let rest = rest.trim_start();
-    let end = rest
-        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | 'e' | 'E' | '+')))
-        .unwrap_or(rest.len());
-    let (number, unit) = rest.split_at(end);
-    match number.parse::<f64>() {
-        Ok(n) if n.is_finite() => format!("{}{unit}", round_significant(n)),
-        _ => rest.to_string(),
-    }
-}
-
-/// Rounds to `SIGNIFICANT_DIGITS` significant digits without touching the integer part;
-/// values below 1e-6 or from 1e15 up use scientific notation.
-fn round_significant(n: f64) -> String {
-    if n == 0.0 {
-        return "0".into();
-    }
-    if n.abs() < 1e-6 || n.abs() >= 1e15 {
-        return format!("{n:.5e}");
-    }
-    let magnitude = n.abs().log10().floor() as i32;
-    let decimals = (SIGNIFICANT_DIGITS - 1 - magnitude).clamp(0, 20) as usize;
-    let text = format!("{n:.decimals$}");
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +222,22 @@ mod tests {
     }
 
     #[test]
+    fn a_percentage_added_or_taken_off_is_of_the_first_number() {
+        // 80 + 80*20/100 = 96; 200 - 20 = 180; 50 + 7.5 = 57.5.
+        assert_eq!(value("80 + 20%").as_deref(), Some("96"));
+        assert_eq!(value("200 - 10%").as_deref(), Some("180"));
+        assert_eq!(value("$50 + 15%").as_deref(), Some("57.50 USD"));
+    }
+
+    #[test]
+    fn a_large_approximate_result_is_written_in_full() {
+        // 10,000,000 / 3 = 3,333,333.33..
+        assert_eq!(value("10000000/3").as_deref(), Some("3333333"));
+        // 5% of 1000 written as a product: a percentage typed first stays one.
+        assert_eq!(value("5% * 1000").as_deref(), Some("5000%"));
+    }
+
+    #[test]
     fn unit_conversions() {
         assert_eq!(value("5 miles in km").as_deref(), Some("8.04672 km"));
         assert_eq!(value("32 ft to meters").as_deref(), Some("9.7536 meters"));
@@ -381,22 +253,22 @@ mod tests {
     #[test]
     fn currency_uses_the_given_rates_and_names_their_date() {
         let a = answer("100 usd to eur").unwrap();
-        assert_eq!(a.value, "90.9091 EUR");
+        assert_eq!(a.value, "90.91 EUR");
         assert_eq!(a.detail.as_deref(), Some("ECB rates from 2026-12-17"));
         assert_eq!(
             value("300 krone in euros").as_deref(),
             Some("40.2145 euros")
         );
-        assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.2145 EUR"));
+        assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));
     }
 
     #[test]
     fn bare_amounts_convert_to_usd_or_eur_for_usd() {
         // 100 yen = 100/160 EUR = 100/160*1.10 USD = 0.6875
-        assert_eq!(value("100 yen").as_deref(), Some("0.6875 USD"));
+        assert_eq!(value("100 yen").as_deref(), Some("0.69 USD"));
         // $100 = 100/1.10 EUR
-        assert_eq!(value("$100").as_deref(), Some("90.9091 EUR"));
+        assert_eq!(value("$100").as_deref(), Some("90.91 EUR"));
     }
 
     #[test]
@@ -449,7 +321,7 @@ mod tests {
         // 1 nm = 1e-9 m; 1 ly = 9.4607304725808e15 m; 1e-9/9.4607304725808e15 = 1.05700e-25.
         assert_eq!(
             value("1 nm to light years").as_deref(),
-            Some("1.05700e-25 light_years")
+            Some("1.057e-25 light_years")
         );
         // 1e-30 / 3 = 3.33333e-31.
         assert_eq!(value("1e-30/3").as_deref(), Some("3.33333e-31"));

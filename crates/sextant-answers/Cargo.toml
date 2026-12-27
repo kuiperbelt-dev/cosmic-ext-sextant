@@ -9,4 +9,5 @@ publish = false
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
-fend-core = { version = "1", default-features = false }
+# The engine the calculator Cairn uses, so both give the same answers.
+calc-engine = { git = "https://github.com/prestonbrown/calc-engine", tag = "v0.1.0" }
