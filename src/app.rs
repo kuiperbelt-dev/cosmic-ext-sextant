@@ -947,12 +947,16 @@ impl Sextant {
                 crate::ai::stop_all();
                 cosmic::iced::exit()
             }
-            Message::Control(Command::ClearClipboard) => {
+            Message::Control(command @ (Command::ClearClipboard | Command::DeleteCopies)) => {
                 log("clearing the clipboard history, pinned entries kept");
                 // One cleared before and not yet deleted goes now.
                 let held = std::mem::take(&mut self.clearing);
                 self.delete_held(held);
-                self.clearing = Held::cleared(self.clip.unpinned(), self.commands.newest_first());
+                let commands = match command {
+                    Command::DeleteCopies => Vec::new(),
+                    _ => self.commands.newest_first(),
+                };
+                self.clearing = Held::cleared(self.clip.unpinned(), commands);
                 self.clearing_n += 1;
                 let n = self.clearing_n;
                 let listed = self.relist();

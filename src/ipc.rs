@@ -1,6 +1,6 @@
 //! The control socket between `cosmic-ext-sextant toggle` and the resident service.
 //!
-//! One line per command: `toggle <µs>`, `show <µs>`, `hide`, `preview`, `clear-clipboard`, `undo-clear` or `quit`. The number is the
+//! One line per command: `toggle <µs>`, `show <µs>`, `hide`, `preview`, `clear-clipboard`, `delete-copies`, `undo-clear` or `quit`. The number is the
 //! client's CLOCK_REALTIME send time in microseconds, so the service can log how
 //! long a show took from the key press that caused it. `preview` is the one command the
 //! service answers: `ok` when Sextant is showing, so the key was its to handle, `no` when not.
@@ -24,7 +24,9 @@ pub enum Command {
     Preview,
     /// Empties the clipboard history, keeping pinned entries, once the time to undo it is over.
     ClearClipboard,
-    /// Takes that back.
+    /// The same for the copies alone: commands run before stay.
+    DeleteCopies,
+    /// Takes either back.
     UndoClear,
     /// Stops the service.
     Quit,
@@ -52,6 +54,7 @@ impl Command {
             "hide" => Command::Hide,
             "preview" => Command::Preview,
             "clear-clipboard" => Command::ClearClipboard,
+            "delete-copies" => Command::DeleteCopies,
             "undo-clear" => Command::UndoClear,
             "quit" => Command::Quit,
             "offered" => Command::Offered { sent_us: sent_us() },
@@ -67,6 +70,7 @@ impl Command {
             Command::Hide => "hide\n".to_string(),
             Command::Preview => "preview\n".to_string(),
             Command::ClearClipboard => "clear-clipboard\n".to_string(),
+            Command::DeleteCopies => "delete-copies\n".to_string(),
             Command::UndoClear => "undo-clear\n".to_string(),
             Command::Quit => "quit\n".to_string(),
             Command::Offered { sent_us } => format!("offered {sent_us}\n"),
@@ -216,6 +220,7 @@ mod tests {
             Command::Hide,
             Command::Preview,
             Command::ClearClipboard,
+            Command::DeleteCopies,
             Command::UndoClear,
             Command::Quit,
         ] {

@@ -48,6 +48,8 @@ const KEYRING_WAIT: Duration = Duration::from_secs(15);
 const FIELD_WIDTH: f32 = 320.0;
 /// How long a toast with Undo stays. A cleared history is held a while longer by the service.
 const TOAST_FOR: Duration = Duration::from_secs(5);
+/// How long "Delete old copies" is offered.
+const OFFER_FOR: Duration = Duration::from_secs(15);
 /// Offered clipboard retentions, in days; 0 is forever.
 const KEEP_DAYS: [u32; 5] = [1, 7, 30, 90, 0];
 
@@ -85,6 +87,8 @@ pub enum Message {
     Keep(usize),
     ClearHistory,
     UndoClear(widget::ToastId),
+    /// The history was switched off and its copies are to go too.
+    DeleteCopies(widget::ToastId),
     CloseToast(widget::ToastId),
     Provider(ProviderId, bool),
     SuperKey(bool),
@@ -654,6 +658,25 @@ impl Application for Settings {
                 let off = listed.providers_off;
                 self.save(|c, h| c.set_providers_off(h, off));
                 self.save(|c, h| c.set_clipboard_enabled(h, on));
+                if on {
+                    // A toast saying it is off would be wrong now.
+                    self.toasts = widget::Toasts::new(Message::CloseToast);
+                } else {
+                    let toast = widget::Toast::new("Clipboard history is off")
+                        .action("Delete old copies".to_string(), Message::DeleteCopies)
+                        .duration(OFFER_FOR);
+                    return self.toasts.push(toast).map(cosmic::Action::App);
+                }
+            }
+            Message::DeleteCopies(id) => {
+                self.toasts.remove(id);
+                match send(Command::DeleteCopies) {
+                    Ok(()) => {
+                        self.cleared = None;
+                        return self.say_undoable("Old copies deleted", Message::UndoClear);
+                    }
+                    Err(e) => self.cleared = Some(format!("Sextant is not running: {e}")),
+                }
             }
             Message::Keep(i) => {
                 if let Some(&days) = keep_options(self.config.clipboard_keep_days).get(i) {
