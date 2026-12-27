@@ -586,7 +586,7 @@ pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Me
     let mut line = widget::Row::new()
         .spacing(layout::CHIP_GAP)
         .push(one_line(
-            widget::text::caption(text).class(text_color(pal.muted)),
+            widget::text::body(text).class(text_color(pal.text)),
         ))
         .push(widget::Space::new().width(Length::Fill));
     if undo {
