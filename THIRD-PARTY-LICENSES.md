@@ -58,7 +58,7 @@ Fonts built into the program: Open Sans and Noto Sans Mono (license texts under 
 | bytemuck_derive | 1.12.0 | Zlib OR Apache-2.0 OR MIT | [0e3cbff251c1](#text-0e3cbff251c1), [dfbd1c2a36dc](#text-dfbd1c2a36dc), [943f36fd309f](#text-943f36fd309f) |
 | byteorder-lite | 0.1.0 | Unlicense OR MIT | [154c1af2b38e](#text-154c1af2b38e), [ca2abdf69588](#text-ca2abdf69588) |
 | bytes | 1.12.1 | MIT | [51f778ffff2c](#text-51f778ffff2c) |
-| calc-engine | 0.1.0 | GPL-3.0-or-later | [3743f7a4ab51](#text-3743f7a4ab51) |
+| calc-engine | 0.1.1 | GPL-3.0-or-later | [3743f7a4ab51](#text-3743f7a4ab51) |
 | calloop | 0.14.4 | MIT | [13c0147abe1c](#text-13c0147abe1c) |
 | calloop-wayland-source | 0.4.1 | MIT | [e7ed841a425b](#text-e7ed841a425b) |
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 | [954f335b8baf](#text-954f335b8baf), [84e1bbfebd74](#text-84e1bbfebd74) |
@@ -4720,7 +4720,7 @@ SOFTWARE.
 <a id="text-3743f7a4ab51"></a>
 ### Text 3743f7a4ab51
 
-Used by: calc-engine 0.1.0
+Used by: calc-engine 0.1.1
 
 ```text
 GNU GENERAL PUBLIC LICENSE
