@@ -237,6 +237,10 @@ Plus, beyond Spotlight:
   Google by address for others). The browser's profile is never read. Shortcut keywords
   (`g`, `ddg`, `gh`…) as quick keys.
 - **To the front**: what Sextant starts or opens gets an xdg-activation token.
+- **No silent failures**: a program Sextant starts that ends with an error within 10
+  seconds is reported in a notification, its error output in the log. Files and links are
+  opened by their default app's desktop entry, since `xdg-open` reports success when the
+  app it ran fails.
 - **Commands**: `>` runs a shell command in the user's terminal; see Commands.
 
 ### Quit and force quit
