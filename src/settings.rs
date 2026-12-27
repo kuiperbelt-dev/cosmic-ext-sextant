@@ -1030,7 +1030,10 @@ mod tests {
     fn automatic_says_when_it_would_find_nothing() {
         let auto = |f: &Found| tool_options(f, &AiTool::Auto).remove(0).1;
         assert_eq!(auto(&found(&[], &[])), "Automatic: none found");
-        assert_eq!(auto(&found(&["claude"], &[])), "Automatic (first installed)");
+        assert_eq!(
+            auto(&found(&["claude"], &[])),
+            "Automatic (first installed)"
+        );
         assert_eq!(auto(&found(&[], &["a"])), "Automatic (first installed)");
     }
 
@@ -1046,10 +1049,7 @@ mod tests {
             ai_tool: AiTool::Api,
             ..Config::default()
         };
-        assert_eq!(
-            block(check(c, f)),
-            "Set the model first."
-        );
+        assert_eq!(block(check(c, f)), "Set the model first.");
     }
 
     fn window() -> Settings {
