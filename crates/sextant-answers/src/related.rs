@@ -66,7 +66,7 @@ impl Calculator {
             let budget = time_left()?;
             match self.evaluate_within(&format!("{left} to {unit}"), budget) {
                 Eval::Answer(a) => Some(a.value),
-                Eval::NotAnswer | Eval::OutOfTime => None,
+                Eval::NotAnswer | Eval::NoRates | Eval::OutOfTime => None,
             }
         };
         // The family is the first one whose lead unit the quantity converts to.

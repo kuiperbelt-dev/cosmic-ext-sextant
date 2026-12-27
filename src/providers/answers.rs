@@ -55,6 +55,7 @@ impl SlowAnswers {
     pub fn finish(&self, query: &str, calc: &Calculator) -> Option<Item> {
         match calc.evaluate_within(query, SLOW_BUDGET) {
             Eval::Answer(a) => Some(answer_item(query, a, self.icon.clone())),
+            Eval::NoRates => Some(no_rates_item(self.icon.clone())),
             Eval::NotAnswer | Eval::OutOfTime => None,
         }
     }
@@ -66,6 +67,20 @@ fn answer_item(query: &str, answer: Answer, icon: Option<icon::Handle>) -> Item 
         key: format!("answer:{query}"),
         title: answer.value,
         subtitle: answer.detail,
+        icon,
+        score: 0,
+        kind: Kind::Answer,
+    }
+}
+
+/// The row where a currency answer would be, while no rates have been loaded. It does
+/// nothing.
+fn no_rates_item(icon: Option<icon::Handle>) -> Item {
+    Item {
+        provider: ProviderId::Answers,
+        key: "hint:no-rates".to_string(),
+        title: "No exchange rates yet".to_string(),
+        subtitle: Some("Needs the internet once".to_string()),
         icon,
         score: 0,
         kind: Kind::Answer,
@@ -129,11 +144,15 @@ impl Provider for Answers {
                 *pending = Some((query.to_string(), self.calc.clone()));
                 Vec::new()
             }
+            Eval::NoRates => vec![no_rates_item(Some(self.calc_icon.clone()))],
             Eval::NotAnswer => Vec::new(),
         }
     }
 
     fn activate(&self, item: &Item) -> Outcome {
+        if item.key.starts_with("hint:") {
+            return Outcome::Nothing;
+        }
         Outcome::Copy(item.title.clone())
     }
 }
@@ -251,6 +270,14 @@ mod tests {
         assert!(slow.take().is_none(), "a newer query clears it");
         a.query("hello");
         assert!(slow.take().is_none(), "not math is never handed on");
+    }
+
+    #[test]
+    fn a_currency_without_rates_is_a_row_that_says_so_and_copies_nothing() {
+        let mut a = Answers::new(RatesSlot::default());
+        let rows = a.query("100 usd to eur");
+        assert_eq!(rows[0].title, "No exchange rates yet");
+        assert_eq!(a.activate(&rows[0]), Outcome::Nothing);
     }
 
     #[test]

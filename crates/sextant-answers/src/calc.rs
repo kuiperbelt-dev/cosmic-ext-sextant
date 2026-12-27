@@ -19,6 +19,8 @@ pub enum Eval {
     Answer(Answer),
     /// The query is not math, units or currency (or has no usable result).
     NotAnswer,
+    /// A currency conversion, and no exchange rates have been loaded.
+    NoRates,
     /// Evaluation hit the budget before finishing; the query may still be math.
     OutOfTime,
 }
@@ -57,7 +59,7 @@ impl Calculator {
     pub fn evaluate(&mut self, query: &str) -> Option<Answer> {
         match self.evaluate_within(query, EVAL_BUDGET) {
             Eval::Answer(a) => Some(a),
-            Eval::NotAnswer | Eval::OutOfTime => None,
+            Eval::NotAnswer | Eval::NoRates | Eval::OutOfTime => None,
         }
     }
 
@@ -91,6 +93,7 @@ impl Calculator {
         let answer = match result {
             Ok(a) => a,
             Err(e) if e.kind == ErrorKind::Timeout => return Eval::OutOfTime,
+            Err(e) if e.kind == ErrorKind::NoRates => return Eval::NoRates,
             Err(_) => return Eval::NotAnswer,
         };
         let value = answer.text;
@@ -105,14 +108,12 @@ impl Calculator {
         Eval::Answer(Answer { value, detail })
     }
 
-    /// Gives a bare amount of money a target: USD, or EUR when it is already USD.
+    /// Gives a bare amount of money a target: USD, or EUR when it is already USD. Without
+    /// rates anything that could be money gets one, so the missing rates show.
     fn give_a_target(&self, query: &str) -> String {
         let rewritten = rewrite_currency_words(query);
-        let Some(rates) = self.context.rates() else {
-            return query.to_string();
-        };
         match bare_amount(&rewritten) {
-            Some(code) if rates.has(&code) => {
+            Some(code) if self.context.rates().is_none_or(|r| r.has(&code)) => {
                 let target = if code == "USD" { "EUR" } else { "USD" };
                 format!("{rewritten} to {target}")
             }
@@ -205,6 +206,7 @@ mod tests {
         match calculator().evaluate_within(query, PATIENT) {
             Eval::Answer(a) => Some(a),
             Eval::NotAnswer => None,
+            Eval::NoRates => panic!("{query:?} has no rates"),
             Eval::OutOfTime => panic!("{query:?} ran out of {PATIENT:?}"),
         }
     }
@@ -336,6 +338,20 @@ mod tests {
             "{first:?}"
         );
         assert_eq!(c.evaluate_within("x + 1", PATIENT), Eval::NotAnswer);
+    }
+
+    #[test]
+    fn money_without_rates_says_so_and_other_math_still_answers() {
+        let c = Calculator::new();
+        for q in ["100 usd to eur", "$100", "100 yen"] {
+            assert_eq!(c.evaluate_within(q, PATIENT), Eval::NoRates, "{q:?}");
+        }
+        assert_eq!(c.evaluate_within("25 lbs", PATIENT), Eval::NotAnswer);
+        let sum = c.evaluate_within("$5 + $3", PATIENT);
+        assert!(
+            matches!(sum, Eval::Answer(ref a) if a.value == "8 USD"),
+            "{sum:?}"
+        );
     }
 
     #[test]
