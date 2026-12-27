@@ -338,6 +338,9 @@ impl Provider for Actions {
         if let Some(page) = item.key.strip_prefix("settings:") {
             return Outcome::Spawn(vec!["cosmic-settings".into(), page.into()]);
         }
+        if item.key == ASK_SETUP_KEY {
+            return open_settings();
+        }
         let id = item.key.strip_prefix("action:").unwrap_or_default();
         match SYSTEM.iter().find(|a| a.id == id).map(|a| a.run) {
             Some(Run::Command(argv)) => {
@@ -347,11 +350,7 @@ impl Provider for Actions {
                 toggle(config, version, key);
                 Outcome::Done
             }
-            Some(Run::OwnSettings) => {
-                let exe = std::env::current_exe()
-                    .map_or_else(|_| "cosmic-ext-sextant".into(), |p| p.display().to_string());
-                Outcome::Spawn(vec![exe, "settings".into()])
-            }
+            Some(Run::OwnSettings) => open_settings(),
             Some(Run::ClearClipboard) => Outcome::ClearClipboard,
             Some(Run::ShowClipboard) => Outcome::ShowClipboard,
             Some(Run::EmptyTrash) => Outcome::EmptyTrash,
@@ -385,6 +384,29 @@ pub fn super_offer() -> Item {
         score: 0,
         kind: Kind::Action,
     }
+}
+
+/// The one row of "/ask" while nothing can answer: it opens Settings, where AI is near
+/// the top.
+pub fn ask_setup_row() -> Item {
+    Item {
+        provider: ProviderId::Actions,
+        key: ASK_SETUP_KEY.to_string(),
+        title: "Set up Ask AI…".to_string(),
+        subtitle: None,
+        icon: Some(icon::from_name("dialog-question").size(32).handle()),
+        score: 0,
+        kind: Kind::Action,
+    }
+}
+
+pub const ASK_SETUP_KEY: &str = "action:ask-setup";
+
+/// Opens Sextant's own settings window.
+pub fn open_settings() -> Outcome {
+    let exe = std::env::current_exe()
+        .map_or_else(|_| "cosmic-ext-sextant".into(), |p| p.display().to_string());
+    Outcome::Spawn(vec![exe, "settings".into()])
 }
 
 /// Flips a boolean cosmic-config key; a missing key counts as false.

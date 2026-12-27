@@ -162,6 +162,9 @@ pub fn enter_hint(item: &Item) -> Option<&'static str> {
     if item.key.starts_with("hint:") && item.key != crate::accounts::SIGN_IN_KEY {
         return None;
     }
+    if item.key == crate::providers::actions::ASK_SETUP_KEY {
+        return Some("Open");
+    }
     Some(match item.kind {
         Kind::App | Kind::File | Kind::Path | Kind::Event => "Open",
         Kind::Answer | Kind::Clip | Kind::Contact => "Copy",

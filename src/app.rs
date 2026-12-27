@@ -149,6 +149,18 @@ enum Notice {
     TrashEmpty,
 }
 
+/// The row for "/ask" when no tool can answer it.
+fn ask_setup(query: &str, mode: Mode, can_answer: bool) -> Option<Item> {
+    let (only, _) = crate::engine::scope(query, mode);
+    (!can_answer && only == Some(&[ProviderId::Ai][..]))
+        .then(crate::providers::actions::ask_setup_row)
+}
+
+/// Whether an AI error sends the user to Settings, which then gets a button under it.
+fn points_to_settings(error: &str) -> bool {
+    error.contains("in Settings")
+}
+
 /// Whether the line with Undo outlives the panel: a cleared history can still be taken
 /// back for a while after it closes.
 fn keeps_undo(notice: Option<&Notice>, deleted: &Held) -> bool {
@@ -406,6 +418,10 @@ impl Sextant {
         let default = ranked
             .get(default_selection(&ranked))
             .map(|i| i.key.clone());
+        let can_answer = self.ai_tool.lock().is_ok_and(|b| b.is_some());
+        if let Some(row) = ask_setup(&self.query, self.mode, can_answer) {
+            ranked = vec![row];
+        }
         self.results = layout::group(ranked);
         self.selected = default
             .and_then(|k| self.results.iter().position(|i| i.key == k))
@@ -1077,6 +1093,12 @@ impl Sextant {
                 self.ai_probed_at = std::time::Instant::now();
                 self.found = found;
                 self.apply_config(self.config.clone());
+                // What "/ask" lists depends on what was found.
+                if crate::engine::scope(&self.query, self.mode).0 == Some(&[ProviderId::Ai][..])
+                    && self.ai.is_none()
+                {
+                    return self.relist();
+                }
                 Task::none()
             }
             Message::Ai(n, event) => {
@@ -1211,6 +1233,15 @@ impl Sextant {
                     Some(_) => self.refresh(),
                     None => Task::none(),
                 }
+            }
+            Message::Activate
+                if self
+                    .ai
+                    .as_ref()
+                    .is_some_and(|a| a.error.as_deref().is_some_and(points_to_settings)) =>
+            {
+                let open = crate::providers::actions::open_settings();
+                Task::batch([run(open), self.hide()])
             }
             Message::Activate if self.ai.is_some() => {
                 // Enter on a finished answer copies it.
@@ -2324,7 +2355,17 @@ pub fn selection_after_late_rows(results: &[Item], previous: Option<&str>, moved
 
 fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
     let body: Element<'_, Message> = match (&ai.error, ai.text.is_empty(), ai.done) {
-        (Some(e), true, _) => widget::text::body(format!("Couldn’t get an answer: {e}")).into(),
+        (Some(e), true, _) => {
+            let mut column = widget::Column::new()
+                .spacing(12)
+                .push(widget::text::body(format!("Couldn’t get an answer: {e}")));
+            if points_to_settings(e) {
+                column = column.push(
+                    widget::button::suggested("Open Settings").on_press(Message::Activate),
+                );
+            }
+            column.into()
+        }
         // What arrived stays readable above the error that cut it short.
         (Some(e), false, _) => widget::Column::new()
             .spacing(8)
@@ -2470,6 +2511,29 @@ mod tests {
         assert!(!keeps_undo(Some(&Notice::Removed), &one));
         assert!(!keeps_undo(Some(&Notice::SuperKey(true)), &cleared));
         assert!(!keeps_undo(None, &cleared));
+    }
+
+    #[test]
+    fn ask_with_nothing_to_answer_offers_to_set_it_up() {
+        for q in ["/ask", "/ask why is the sky blue", "kind:ai hello"] {
+            let row = ask_setup(q, Mode::All, false).expect(q);
+            assert_eq!(row.title, "Set up Ask AI…", "{q}");
+            assert_eq!(layout::enter_hint(&row), Some("Open"));
+            assert!(ask_setup(q, Mode::All, true).is_none(), "{q}");
+        }
+        assert!(ask_setup("why is the sky blue", Mode::All, false).is_none());
+        assert!(ask_setup("/web asking", Mode::All, false).is_none());
+    }
+
+    #[test]
+    fn an_error_that_names_settings_gets_a_way_there() {
+        assert!(points_to_settings(
+            "The API did not accept the key. Check it in Settings."
+        ));
+        assert!(points_to_settings(
+            "No API key is saved for api.example.test. Add it in Settings."
+        ));
+        assert!(!points_to_settings("The answer was too long."));
     }
 
     fn row(kind: Kind) -> Item {
