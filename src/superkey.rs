@@ -191,7 +191,7 @@ pub fn ask_on(
             &(
                 "Sextant",
                 0u32,
-                "io.github.prestonbrown.cosmic-ext-sextant",
+                crate::app::APP_ID,
                 "Open Sextant with the Super key?",
                 "Click to choose",
                 vec![

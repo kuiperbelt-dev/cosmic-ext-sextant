@@ -1,0 +1,10 @@
+# The app under its ID up to version 0.8.0, for what still names it: a pin in the dock.
+# No StartupWMClass: this entry offers itself nowhere. Goes away with version 0.8.3.
+[Desktop Entry]
+Type=Application
+Name=Sextant
+Exec=cosmic-ext-sextant toggle
+Icon=dev.kuiperbelt.Sextant
+Terminal=false
+NoDisplay=true
+StartupNotify=false

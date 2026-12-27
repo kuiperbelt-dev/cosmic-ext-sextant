@@ -31,10 +31,11 @@ dpkg -L cosmic-ext-sextant | sort > /tmp/files
 dpkg-query -W -f="\${Conffiles}" cosmic-ext-sextant | awk "NF {print \$1}" > /tmp/conffiles
 echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
 for f in /usr/bin/cosmic-ext-sextant \
+    /usr/share/applications/dev.kuiperbelt.Sextant.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic-ext-sextant.desktop \
-    /etc/xdg/autostart/io.github.prestonbrown.cosmic-ext-sextant.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.prestonbrown.cosmic-ext-sextant.svg \
-    /usr/share/metainfo/io.github.prestonbrown.cosmic-ext-sextant.metainfo.xml \
+    /etc/xdg/autostart/dev.kuiperbelt.Sextant.desktop \
+    /usr/share/icons/hicolor/scalable/apps/dev.kuiperbelt.Sextant.svg \
+    /usr/share/metainfo/dev.kuiperbelt.Sextant.metainfo.xml \
     /usr/share/doc/cosmic-ext-sextant/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }
 done

@@ -20,7 +20,7 @@ WORK=$(mktemp -d)
 SHOTS=$PWD/target/shots
 mkdir -p "$SHOTS"
 FAILS=0
-APP_ID=io.github.prestonbrown.cosmic-ext-sextant
+APP_ID=dev.kuiperbelt.Sextant
 SOCK=$WORK/sock
 
 say() { echo "$(date +%H:%M:%S.%3N) $*"; }

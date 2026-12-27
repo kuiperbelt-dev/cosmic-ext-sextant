@@ -21,7 +21,7 @@ WORK=$(mktemp -d)
 SHOTS=$PWD/target/shots/api
 mkdir -p "$SHOTS"
 FAILS=0
-APP_ID=io.github.prestonbrown.cosmic-ext-sextant
+APP_ID=dev.kuiperbelt.Sextant
 SOCK=$WORK/sock
 KEY=sk-test-fake-key
 

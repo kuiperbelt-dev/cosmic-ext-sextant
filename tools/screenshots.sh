@@ -154,7 +154,7 @@ esac
 } | if [ -e "$narrow" ]; then fold -s -w 62; else cat; fi
 SH
 chmod +x "$work/bin/llm"
-settings=$work/config/cosmic/io.github.prestonbrown.cosmic-ext-sextant/v1
+settings=$work/config/cosmic/dev.kuiperbelt.Sextant/v1
 mkdir -p "$settings"
 printf 'Custom' > "$settings/ai_tool"
 printf '"my AI tool"' > "$settings/ai_custom_name"

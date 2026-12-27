@@ -173,6 +173,11 @@ pub trait Provider {
         Vec::new()
     }
     /// The key of the app a window belongs to.
+    /// Keys this provider's rows had before, each with the key it has now.
+    fn renamed_keys(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     fn key_of_window(&self, _app_id: &str) -> Option<String> {
         None
     }

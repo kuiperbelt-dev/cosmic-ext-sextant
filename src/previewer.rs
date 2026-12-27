@@ -369,18 +369,40 @@ fn service_absent(error: &zbus::Error) -> bool {
     }
 }
 
+/// The previewer's bus name, object and interface: as it is named now, then as it was before its ID changed.
+const SERVICES: [(&str, &str, &str); 2] = [
+    (
+        "dev.kuiperbelt.Previewer",
+        "/dev/kuiperbelt/Previewer",
+        "dev.kuiperbelt.Previewer1",
+    ),
+    (
+        "io.github.prestonbrown.cosmic-ext-previewer",
+        "/io/github/prestonbrown/cosmic_ext_previewer",
+        "io.github.prestonbrown.cosmic_ext_previewer1",
+    ),
+];
+
 fn show_over_dbus(path: &Path) -> zbus::Result<()> {
     let connection = zbus::blocking::connection::Builder::session()?
         .method_timeout(CALL_TIMEOUT)
         .build()?;
-    connection.call_method(
-        Some("io.github.prestonbrown.cosmic-ext-previewer"),
-        "/io/github/prestonbrown/cosmic_ext_previewer",
-        Some("io.github.prestonbrown.cosmic_ext_previewer1"),
-        "ShowFile",
-        &(crate::thumbnails::file_uri(path), ""),
-    )?;
-    Ok(())
+    show_on(&connection, path)
+}
+
+/// Calls the first of [`SERVICES`] that is there. The error is the last one's when none is.
+fn show_on(connection: &zbus::blocking::Connection, path: &Path) -> zbus::Result<()> {
+    let body = (crate::thumbnails::file_uri(path), "");
+    let call = |(name, object, interface): (&str, &str, &str)| {
+        connection
+            .call_method(Some(name), object, Some(interface), "ShowFile", &body)
+            .map(drop)
+    };
+    let [now, before] = SERVICES;
+    match call(now) {
+        Err(e) if service_absent(&e) => call(before),
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -577,6 +599,60 @@ mod tests {
 
     fn fdo(e: zbus::fdo::Error) -> zbus::Error {
         zbus::Error::FDO(Box::new(e))
+    }
+
+    /// Answers `ShowFile` and counts the calls.
+    struct Now(Arc<std::sync::atomic::AtomicUsize>);
+    struct Before(Arc<std::sync::atomic::AtomicUsize>);
+
+    #[zbus::interface(name = "dev.kuiperbelt.Previewer1")]
+    impl Now {
+        fn show_file(&self, _uri: &str, _token: &str) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[zbus::interface(name = "io.github.prestonbrown.cosmic_ext_previewer1")]
+    impl Before {
+        fn show_file(&self, _uri: &str, _token: &str) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn a_previewer_is_called_by_its_new_name_and_else_by_its_old_one() {
+        use zbus::blocking::connection::Builder;
+        let bus = crate::ai::private_bus::PrivateBus::empty();
+        let open = || Builder::address(bus.address.as_str()).unwrap();
+        let caller = open().build().unwrap();
+        let [now_calls, before_calls] =
+            [0, 0].map(|n| Arc::new(std::sync::atomic::AtomicUsize::new(n)));
+        let counts =
+            || [&now_calls, &before_calls].map(|n| n.load(std::sync::atomic::Ordering::SeqCst));
+        let show = || show_on(&caller, Path::new("/x/a.pdf"));
+
+        assert!(service_absent(&show().unwrap_err()));
+        let _before = open()
+            .name("io.github.prestonbrown.cosmic-ext-previewer")
+            .unwrap()
+            .serve_at(
+                "/io/github/prestonbrown/cosmic_ext_previewer",
+                Before(before_calls.clone()),
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+        show().unwrap();
+        assert_eq!(counts(), [0, 1]);
+        let _now = open()
+            .name("dev.kuiperbelt.Previewer")
+            .unwrap()
+            .serve_at("/dev/kuiperbelt/Previewer", Now(now_calls.clone()))
+            .unwrap()
+            .build()
+            .unwrap();
+        show().unwrap();
+        assert_eq!(counts(), [1, 1]);
     }
 
     #[test]
