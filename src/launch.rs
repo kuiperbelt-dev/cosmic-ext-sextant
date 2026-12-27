@@ -148,7 +148,9 @@ fn handler(target: &str) -> Option<Handler> {
         Some(scheme) => crate::open_with::openers_of_type(&format!("x-scheme-handler/{scheme}")),
         None => crate::open_with::openers(Path::new(target)),
     };
-    let id = openers.has_default.then(|| openers.ids.into_iter().next())??;
+    let id = openers
+        .has_default
+        .then(|| openers.ids.into_iter().next())??;
     let entry = Places::from_env().entry(&id)?;
     let exec = entry.exec?;
     let uri = match scheme(target) {
@@ -159,7 +161,10 @@ fn handler(target: &str) -> Option<Handler> {
     if entry.terminal {
         let terminal = crate::command_run::cosmic_terminal(&crate::superkey::config_home())
             .unwrap_or_else(|| "cosmic-term".into());
-        argv = [terminal, "-e".to_string()].into_iter().chain(argv).collect();
+        argv = [terminal, "-e".to_string()]
+            .into_iter()
+            .chain(argv)
+            .collect();
     }
     Some(Handler {
         argv,
@@ -179,12 +184,11 @@ pub async fn start(argv: &[String], id: &str, report: Report, token: Option<&str
     let tell = |summary: &str, body: &str| crate::notify::say(summary, body);
     // The notification's call blocks: none of it belongs on the async threads.
     let id_owned = id.to_string();
-    let pid = tokio::task::spawn_blocking(move || {
-        watch::spawn(command, report, watch::WINDOW, tell)
-    })
-    .await
-    .ok()
-    .flatten();
+    let pid =
+        tokio::task::spawn_blocking(move || watch::spawn(command, report, watch::WINDOW, tell))
+            .await
+            .ok()
+            .flatten();
     let Some(pid) = pid else {
         return;
     };
@@ -260,8 +264,17 @@ mod tests {
 
     #[test]
     fn what_could_not_be_opened_is_named_by_its_file() {
-        assert_eq!(could_not_open("/home/u/Tax 2026.pdf"), "Couldn't open Tax 2026.pdf");
-        assert_eq!(could_not_open("https://example.org/?q=x"), "Couldn't open the link");
-        assert_eq!(could_not_open("mailto:a@b.example"), "Couldn't open a new email");
+        assert_eq!(
+            could_not_open("/home/u/Tax 2026.pdf"),
+            "Couldn't open Tax 2026.pdf"
+        );
+        assert_eq!(
+            could_not_open("https://example.org/?q=x"),
+            "Couldn't open the link"
+        );
+        assert_eq!(
+            could_not_open("mailto:a@b.example"),
+            "Couldn't open a new email"
+        );
     }
 }

@@ -129,7 +129,9 @@ fn read(file: &mut std::fs::File) -> String {
 /// Whether a program ended badly. One that was told to stop did not fail.
 fn failed(status: ExitStatus) -> bool {
     match status.signal() {
-        Some(signal) => ![libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGKILL].contains(&signal),
+        Some(signal) => {
+            ![libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGKILL].contains(&signal)
+        }
         None => !status.success(),
     }
 }
