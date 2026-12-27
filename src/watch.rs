@@ -1,11 +1,12 @@
 //! Starts a program on its own and watches its first seconds: one that ends with an error
-//! then is reported, so that nothing Sextant was asked to start fails unseen. A thread of
-//! its own waits for each program, which also keeps it from staying behind as a zombie.
+//! then is reported, so that nothing Sextant was asked to start fails unseen. Those that
+//! run on are all waited for by one thread, so none stays behind as a zombie.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::ipc::log;
@@ -70,7 +71,7 @@ pub fn spawn(
                         "a started program ended with {status}: {}",
                         for_log(&said, &report.private)
                     ));
-                    let body = if flatpak && said.contains("bwrap:") {
+                    let body = if flatpak && sandbox_missing(&said) {
                         NO_FLATPAK
                     } else {
                         ""
@@ -81,17 +82,7 @@ pub fn spawn(
                 _ => return,
             }
         }
-        // It runs on. Its error output is dropped now and then, so it takes no room.
-        let mut emptied = Instant::now() - EMPTY_EVERY;
-        while let Ok(None) = child.try_wait() {
-            if emptied.elapsed() >= EMPTY_EVERY {
-                if let Some(f) = &errors {
-                    let _ = f.set_len(0);
-                }
-                emptied = Instant::now();
-            }
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        leave_running(child, errors);
     };
     if let Err(e) = std::thread::Builder::new()
         .name("started".into())
@@ -100,6 +91,65 @@ pub fn spawn(
         log(&format!("cannot watch a started program: {e}"));
     }
     Some(pid)
+}
+
+/// A program that outlived its start, with its error output.
+type Running = (Child, Option<std::fs::File>);
+
+/// The programs still running; `None` while no thread waits for them.
+static RUNNING: Mutex<Option<Vec<Running>>> = Mutex::new(None);
+
+/// Hands a program that runs on to the one thread that reaps them all, started when
+/// there is none and ending with the last program.
+fn leave_running(child: Child, errors: Option<std::fs::File>) {
+    let Ok(mut running) = RUNNING.lock() else {
+        return;
+    };
+    if let Some(list) = running.as_mut() {
+        list.push((child, errors));
+        return;
+    }
+    *running = Some(vec![(child, errors)]);
+    if let Err(e) = std::thread::Builder::new()
+        .name("reaper".into())
+        .spawn(reap)
+    {
+        log(&format!("cannot wait for started programs: {e}"));
+        *running = None;
+    }
+}
+
+fn reap() {
+    let mut emptied = Instant::now() - EMPTY_EVERY;
+    loop {
+        {
+            let Ok(mut running) = RUNNING.lock() else {
+                return;
+            };
+            let Some(list) = running.as_mut() else {
+                return;
+            };
+            list.retain_mut(|(child, _)| matches!(child.try_wait(), Ok(None)));
+            if list.is_empty() {
+                *running = None;
+                return;
+            }
+            // Their error output is dropped now and then, so it takes no room.
+            if emptied.elapsed() >= EMPTY_EVERY {
+                for file in list.iter().filter_map(|(_, errors)| errors.as_ref()) {
+                    let _ = file.set_len(0);
+                }
+                emptied = Instant::now();
+            }
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Flatpak's sandbox could not be set up: the desktop's document folder is gone.
+fn sandbox_missing(said: &str) -> bool {
+    said.lines()
+        .any(|l| l.starts_with("bwrap: Can't find source path") && l.contains("/doc/by-app"))
 }
 
 /// A file in memory for a program's error output. Unlike a pipe, the program can go on
@@ -240,10 +290,16 @@ mod tests {
         std::os::unix::fs::symlink("/bin/sh", &flatpak).unwrap();
         let fail = |said: &str| {
             let mut command = Command::new(&flatpak);
-            command.args(["-c", &format!("echo '{said}' >&2; exit 1")]);
+            command.args(["-c", r#"printf '%s\n' "$1" >&2; exit 1"#, "sh", said]);
             run(command, SOON).1.unwrap().1
         };
-        assert_eq!(fail("bwrap: no source path"), NO_FLATPAK);
+        let gone =
+            "bwrap: Can't find source path /run/user/0/doc/by-app/a.b: No such file or directory";
+        assert_eq!(fail(gone), NO_FLATPAK);
+        assert_eq!(
+            fail("bwrap: Can't find source path /opt/x: No such file"),
+            ""
+        );
         assert_eq!(fail("error: app not installed"), "");
     }
 

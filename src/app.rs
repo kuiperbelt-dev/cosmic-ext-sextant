@@ -2397,7 +2397,7 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
         } => cosmic::task::future(async move {
             let report = crate::watch::Report {
                 summary: format!("{name} didn't open"),
-                private: vec![text],
+                private: vec![crate::providers::web::encode(&text), text],
             };
             crate::launch::start(&argv, &app_id, report, token.as_deref()).await;
             Message::Done
