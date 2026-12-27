@@ -1338,9 +1338,11 @@ impl Sextant {
                 Task::batch([act, self.hide()])
             }
             Message::LateFiles(n, items) | Message::LateResults(n, items)
-                if n == self.file_search && self.files_due == Some(n) && items.as_ref().is_none_or(|i| {
-                    i.is_empty() || i.iter().all(|i| i.provider == ProviderId::Files)
-                }) =>
+                if n == self.file_search
+                    && self.files_due == Some(n)
+                    && items.as_ref().is_none_or(|i| {
+                        i.is_empty() || i.iter().all(|i| i.provider == ProviderId::Files)
+                    }) =>
             {
                 self.files_due = None;
                 if let Some(items) = items.filter(|_| self.surface.is_some()) {
@@ -1892,9 +1894,11 @@ impl Sextant {
             }),
         });
         if let Some(note) = self.empty_note() {
-            body = body
-                .push(view::separator(pal))
-                .push(view::empty_list(pal, note.text, note.turn_on.is_some()));
+            body = body.push(view::separator(pal)).push(view::empty_list(
+                pal,
+                note.text,
+                note.turn_on.is_some(),
+            ));
         } else if list > 0 {
             let rows = view::list(
                 pal,
@@ -2428,9 +2432,8 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
                 .spacing(12)
                 .push(widget::text::body(format!("Couldn’t get an answer: {e}")));
             if points_to_settings(e) {
-                column = column.push(
-                    widget::button::suggested("Open Settings").on_press(Message::Activate),
-                );
+                column = column
+                    .push(widget::button::suggested("Open Settings").on_press(Message::Activate));
             }
             column.into()
         }

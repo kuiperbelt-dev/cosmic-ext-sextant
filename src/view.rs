@@ -565,15 +565,12 @@ pub fn chips<'a>(
 
 /// What an empty list says, where the rows would be, with "Turn on" for a kind that is off.
 pub fn empty_list<'a>(pal: Palette, text: Option<String>, turn_on: bool) -> Element<'a, Message> {
-    let mut column = widget::Column::new()
-        .spacing(12)
-        .align_x(Alignment::Center);
+    let mut column = widget::Column::new().spacing(12).align_x(Alignment::Center);
     if let Some(text) = text {
         column = column.push(widget::text::body(text).class(text_color(pal.muted)));
     }
     if turn_on {
-        column =
-            column.push(widget::button::suggested("Turn on").on_press(Message::Activate));
+        column = column.push(widget::button::suggested("Turn on").on_press(Message::Activate));
     }
     widget::container(column)
         .width(Length::Fill)

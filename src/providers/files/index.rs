@@ -247,7 +247,10 @@ impl Index {
         let mut last = usize::MAX;
         for at in finder.find_iter(&self.folded) {
             // The entry whose name holds this offset: the last one starting at or before it.
-            let id = self.entries.partition_point(|e| e.folded_start as usize <= at) - 1;
+            let id = self
+                .entries
+                .partition_point(|e| e.folded_start as usize <= at)
+                - 1;
             if id == last {
                 continue;
             }
