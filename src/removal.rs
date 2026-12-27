@@ -1,6 +1,7 @@
 //! Deletions that can still be undone. What is held is only hidden; it is deleted when the
 //! time to undo is over. A service that stops before then leaves it where it was.
 
+use crate::providers::actions::SEARCH_KEY;
 use crate::providers::commands;
 use crate::providers::{Item, Kind};
 
@@ -9,6 +10,8 @@ pub struct Held {
     /// Clipboard rows by key, with the time of the copy when they were removed.
     clips: Vec<(String, i64)>,
     commands: Vec<String>,
+    /// Recent searches removed from the list before typing.
+    searches: Vec<String>,
     /// Everything at once, not rows one by one.
     cleared: bool,
 }
@@ -19,6 +22,7 @@ impl Held {
         Held {
             clips,
             commands,
+            searches: Vec::new(),
             cleared: true,
         }
     }
@@ -36,8 +40,20 @@ impl Held {
         self.commands.push(command.to_string());
     }
 
+    pub fn search(&mut self, text: &str) {
+        self.searches.push(text.to_string());
+    }
+
+    /// The searches held, to be taken out of the history when the time to undo is over.
+    pub fn searches(&self) -> &[String] {
+        &self.searches
+    }
+
     pub fn is_empty(&self) -> bool {
-        !self.cleared && self.clips.is_empty() && self.commands.is_empty()
+        !self.cleared
+            && self.clips.is_empty()
+            && self.commands.is_empty()
+            && self.searches.is_empty()
     }
 
     /// Whether the row is held, and so not to be listed.
@@ -45,13 +61,17 @@ impl Held {
         if item.kind == Kind::Clip {
             return self.clips.iter().any(|(k, _)| *k == item.key);
         }
+        if item.kind == Kind::Search {
+            let key = item.key.strip_prefix(SEARCH_KEY);
+            return key.is_some_and(|k| self.searches.iter().any(|s| s == k));
+        }
         commands::is_past(item)
             && commands::command_of(item).is_some_and(|c| self.commands.iter().any(|h| h == c))
     }
 
     /// What the line with Undo says.
     pub fn label(&self) -> String {
-        let n = self.clips.len() + self.commands.len();
+        let n = self.clips.len() + self.commands.len() + self.searches.len();
         match (self.cleared, n) {
             (true, _) => "History cleared".to_string(),
             (false, 1) => "Deleted".to_string(),

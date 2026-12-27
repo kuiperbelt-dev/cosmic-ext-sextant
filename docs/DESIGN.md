@@ -227,8 +227,12 @@ Space-bar Quick Look, `15% of 85`) are marked "27".
 | Space-bar Quick Look (27) | Shift-Space opens cosmic-ext-previewer on the selected file (plain Space types into the query) |
 
 Plus, beyond Spotlight:
-- **Empty query**: before you type, the list shows recent files, pinned apps and folders, and
-  recently closed apps to reopen (an idea from Stardock Start11).
+- **Empty query**: at most 9 rows without headers, so nothing scrolls: up to 4 apps and
+  actions used most lately (a pick around this hour on three days counts more; open apps are
+  left out unless fewer than 2 would remain; the app closed last is included), up to 2 recent
+  searches (no sums, passwords, commands or questions to AI), then recent files. Before any
+  pick, the dock's apps. The list does not reorder while it is open. Picks by day and hour,
+  questions to AI and the app closed last are kept in `uses.tsv` beside `picks.tsv`.
 - **Paste from the clipboard history** straight into the window that had focus (virtual keyboard),
   not just copy.
 - **Windows**: every open window by title and app, activated across workspaces.
@@ -318,10 +322,11 @@ A launcher that waits for an index fails "out of the box". Sextant:
 - File search runs on a worker thread from two letters up. File rows arrive after the
   instant rows and rank below them, so nothing the user is looking at moves.
 - Combines the two, newest first, until its own index is complete.
-- Empty query: lists up to 10 recently used files from `$XDG_DATA_HOME/recently-used.xbel` (the
-  list GTK apps write), newest use first, skipping files that no longer exist. The worker reads
-  the list at start and on each empty query; a show draws the rows from the last read, then the
-  fresh read replaces them. Rows rank in list order whatever frecency says.
+- Empty query: recently used files from `$XDG_DATA_HOME/recently-used.xbel` (the list GTK
+  apps write), newest use first, skipping files that no longer exist, files in temporary,
+  hidden, build and package folders and files a program makes for itself (unless picked in
+  Sextant), with at most 3 of one folder in a row. The worker reads the list at start, on each
+  empty query and when it changes; a show draws the rows from the last read.
 - Budget: the whole home index under 100 MB on disk, and the scan never above one core
   at idle priority.
 
@@ -437,13 +442,15 @@ Following the approach of the author's CAD Studio app:
 A libcosmic window (`cosmic-ext-sextant settings`, also the "Sextant Settings" action) in
 its own process. Settings are a cosmic-config entry (`Config` in `src/config.rs`, version 1,
 under the app id). The window writes it; the service watches it and applies each change
-without a restart. One page, four sections:
+without a restart. One page, five sections:
 - AI: tool (Automatic, each installed tool, Off), model (kept per tool; blank is the
   tool's default),
   Check, which runs `<tool> --version` with a 5 s limit.
 - Clipboard: record copies on or off (history stays searchable while off), keep for
   1, 7, 30, 90 days or forever (pinned entries are always kept), Clear history (pinned
   stay), sent to the service as `clear-clipboard` on the control socket.
+- Before you type: suggestions on or off, leave out temporary and build files, and Clear for
+  the searches and picks Sextant remembers (Undo, sent as `forget` and `undo-forget`).
 - Results: a switch per provider (Windows, Files, Answers, Actions and COSMIC Settings
   pages, Web, Clipboard, Ask AI). Apps cannot be switched off.
 - Super key: the same take and give-back as the actions; shows why when the shortcuts file

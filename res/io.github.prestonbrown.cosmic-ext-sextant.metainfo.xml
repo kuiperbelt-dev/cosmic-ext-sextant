@@ -73,6 +73,7 @@
       <description>
         <p>Web searches and the settings window.</p>
         <ul>
+          <li>Before you type, apps and actions you use, recent searches and recent files are listed</li>
           <li>"Search the web" uses the search engine chosen in your browser</li>
           <li>What you open from Sextant comes to the front</li>
           <li>A notification says when something fails to open</li>

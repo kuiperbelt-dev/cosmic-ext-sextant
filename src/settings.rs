@@ -87,6 +87,10 @@ pub enum Message {
     Keep(usize),
     ClearHistory,
     UndoClear(widget::ToastId),
+    Suggestions(bool),
+    HideClutter(bool),
+    Forget,
+    UndoForget(widget::ToastId),
     /// The history was switched off and its copies are to go too.
     DeleteCopies(widget::ToastId),
     CloseToast(widget::ToastId),
@@ -708,6 +712,21 @@ impl Application for Settings {
                     self.cleared = Some(format!("Sextant is not running: {e}"));
                 }
             }
+            Message::Suggestions(on) => self.save(|c, h| c.set_suggestions(h, on)),
+            Message::HideClutter(on) => self.save(|c, h| c.set_hide_clutter(h, on)),
+            Message::Forget => match send(Command::Forget) {
+                Ok(()) => {
+                    self.cleared = None;
+                    return self.say_undoable("Cleared", Message::UndoForget);
+                }
+                Err(e) => self.cleared = Some(format!("Sextant is not running: {e}")),
+            },
+            Message::UndoForget(id) => {
+                self.toasts.remove(id);
+                if let Err(e) = send(Command::UndoForget) {
+                    self.cleared = Some(format!("Sextant is not running: {e}"));
+                }
+            }
             Message::Provider(id, on) => {
                 let mut off = self.config.clone();
                 off.set_provider(id, on);
@@ -854,6 +873,22 @@ impl Application for Settings {
             clipboard = clipboard.add(widget::text::caption(line.clone()));
         }
 
+        let start = settings::section()
+            .title("Before you type")
+            .add(
+                settings::item::builder("Suggestions before you type")
+                    .toggler(self.config.suggestions, Message::Suggestions),
+            )
+            .add(
+                settings::item::builder("Leave out temporary and build files")
+                    .toggler(self.config.hide_clutter, Message::HideClutter),
+            )
+            .add(
+                settings::item::builder("What Sextant remembers")
+                    .description("Searches and what you picked.")
+                    .control(widget::button::standard("Clear").on_press(Message::Forget)),
+            );
+
         let mut results = settings::section().title("Results");
         // The clipboard and Ask AI have their switches above.
         for &(id, label) in TOGGLEABLE
@@ -885,6 +920,7 @@ impl Application for Settings {
             key.into(),
             ai.into(),
             clipboard.into(),
+            start.into(),
             results.into(),
             about_entry(),
         ])

@@ -156,6 +156,8 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::ForceQuit => Some(Section::ForceQuit),
         Kind::Ask | Kind::Web => Some(Section::Web),
         Kind::Example => Some(Section::Examples),
+        // Listed only before anything is typed, where the list has no headers.
+        Kind::Search => None,
     }
 }
 
@@ -192,6 +194,7 @@ pub fn enter_hint(item: &Item) -> Option<&'static str> {
         Kind::Web => "Search",
         Kind::Ask => "Ask",
         Kind::Example => "Try",
+        Kind::Search => "Search",
     })
 }
 
@@ -267,6 +270,11 @@ pub fn entries(items: &[Item]) -> Vec<Entry> {
         out.push(Entry::Row(i));
     }
     out
+}
+
+/// The lines without headers, for the list shown before anything is typed.
+pub fn rows_only(items: &[Item]) -> Vec<Entry> {
+    (0..items.len()).map(Entry::Row).collect()
 }
 
 pub fn entry_height(entry: Entry) -> u32 {
@@ -420,6 +428,9 @@ pub fn pane_actions(
         return Vec::new();
     };
     let mut out = vec![act(primary, "↵", RowKey::Activate)];
+    if item.kind == Kind::Search {
+        out.push(act("Remove from list", "Delete", RowKey::Delete));
+    }
     if crate::providers::paths::is_file_row(item) {
         out.push(act("Open folder", "Ctrl+Enter", RowKey::Reveal));
         out.push(act("Open with…", "Ctrl+Shift+O", RowKey::OpenWith));

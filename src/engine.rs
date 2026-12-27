@@ -217,6 +217,30 @@ impl Engine {
         items
     }
 
+    /// What has been picked, asked and closed.
+    pub fn memory(&mut self) -> &mut Frecency {
+        &mut self.frecency
+    }
+
+    fn switched_on(&self) -> impl Iterator<Item = &Box<dyn Provider + Send>> {
+        self.providers
+            .iter()
+            .filter(|p| !self.disabled.contains(&p.id()))
+    }
+
+    /// The row of a remembered app or action.
+    pub fn row(&self, key: &str) -> Option<Item> {
+        self.switched_on().find_map(|p| p.row(key))
+    }
+
+    pub fn window_ids(&self, key: &str) -> Vec<String> {
+        self.switched_on().flat_map(|p| p.window_ids(key)).collect()
+    }
+
+    pub fn key_of_window(&self, app_id: &str) -> Option<String> {
+        self.switched_on().find_map(|p| p.key_of_window(app_id))
+    }
+
     /// What Enter does with `item`; records the pick for ranking.
     pub fn activate(&mut self, item: &Item, now: u64) -> Outcome {
         let outcome = self
@@ -238,6 +262,7 @@ impl Engine {
                 | Kind::Quit
                 | Kind::ForceQuit
                 | Kind::Example
+                | Kind::Search
         );
         if outcome != Outcome::Nothing && remembered {
             self.frecency.record(&item.key, now);

@@ -1,7 +1,7 @@
 //! What the user picks, how often and how recently, so frequent picks rank first.
 //! Stored as tab-separated `key, count, last-picked epoch seconds` lines.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// A pick's weight halves every two weeks.
@@ -17,6 +17,78 @@ pub const MAX_BOOST_STEP: u32 = MAX_BOOST as u32 + 1;
 pub struct Frecency {
     picks: HashMap<String, (u32, u64)>,
     path: Option<PathBuf>,
+    uses: Uses,
+}
+
+/// Picks kept with their day and hour.
+const USES_KEPT: usize = 400;
+/// Questions to Ask AI remembered, so they are not offered as searches.
+const ASKED_KEPT: usize = 50;
+
+/// What the list before typing needs beyond `picks.tsv`, in `uses.tsv` beside it:
+/// `used key day hour`, `asked text` and `closed app-id` lines, tab-separated.
+#[derive(Debug, Default)]
+struct Uses {
+    used: Vec<(String, i32, u32)>,
+    asked: Vec<String>,
+    closed: Option<String>,
+}
+
+impl Uses {
+    fn parse(text: &str) -> Uses {
+        let mut uses = Uses::default();
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            match f[..] {
+                ["used", key, day, hour] => {
+                    if let (Ok(day), Ok(hour)) = (day.parse(), hour.parse()) {
+                        uses.used.push((key.to_string(), day, hour));
+                    }
+                }
+                ["asked", text] => uses.asked.push(text.to_string()),
+                ["closed", app] => uses.closed = Some(app.to_string()),
+                _ => {}
+            }
+        }
+        uses
+    }
+
+    fn text(&self) -> String {
+        let used = self
+            .used
+            .iter()
+            .map(|(k, d, h)| format!("used\t{k}\t{d}\t{h}\n"));
+        let asked = self.asked.iter().map(|q| format!("asked\t{q}\n"));
+        let closed = self.closed.iter().map(|a| format!("closed\t{a}\n"));
+        used.chain(asked).chain(closed).collect()
+    }
+
+    /// The keys picked within an hour of `hour` on several days.
+    fn habits(&self, hour: u32) -> HashSet<&str> {
+        let mut days: HashMap<&str, HashSet<i32>> = HashMap::new();
+        for (key, day, h) in &self.used {
+            let apart = h.abs_diff(hour);
+            if apart.min(24 - apart.min(24)) <= 1 {
+                days.entry(key).or_default().insert(*day);
+            }
+        }
+        days.into_iter()
+            .filter(|(_, d)| d.len() >= HABIT_DAYS)
+            .map(|(k, _)| k)
+            .collect()
+    }
+}
+
+/// Days a pick's hour must repeat on to count as a habit.
+const HABIT_DAYS: usize = 3;
+
+/// The local day and hour of `now`.
+fn day_hour(now: u64) -> (i32, u32) {
+    use chrono::{Datelike, Timelike};
+    let at = chrono::DateTime::from_timestamp(now as i64, 0)
+        .unwrap_or_default()
+        .with_timezone(&chrono::Local);
+    (at.num_days_from_ce(), at.hour())
 }
 
 impl Frecency {
@@ -32,9 +104,13 @@ impl Frecency {
                 }
             }
         }
+        let uses = std::fs::read_to_string(path.with_file_name("uses.tsv"))
+            .map(|t| Uses::parse(&t))
+            .unwrap_or_default();
         Frecency {
             picks,
             path: Some(path),
+            uses,
         }
     }
 
@@ -48,12 +124,78 @@ impl Frecency {
         state.join("cosmic-ext-sextant/picks.tsv")
     }
 
-    pub fn boost(&self, key: &str, now: u64) -> u32 {
+    /// Picks of `key`, each counting half as much after every two weeks.
+    pub fn weight(&self, key: &str, now: u64) -> f64 {
         let Some(&(count, last)) = self.picks.get(key) else {
-            return 0;
+            return 0.0;
         };
         let age = now.saturating_sub(last) as f64;
-        let weight = f64::from(count) * 0.5f64.powf(age / HALF_LIFE_SECS);
+        f64::from(count) * 0.5f64.powf(age / HALF_LIFE_SECS)
+    }
+
+    /// Every picked key, the last picked first.
+    pub fn keys(&self) -> Vec<&str> {
+        let mut keys: Vec<(&str, u64)> = self
+            .picks
+            .iter()
+            .map(|(k, &(_, last))| (k.as_str(), last))
+            .collect();
+        keys.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        keys.into_iter().map(|(k, _)| k).collect()
+    }
+
+    /// The keys usually picked around this time of day.
+    pub fn habits(&self, now: u64) -> HashSet<&str> {
+        self.uses.habits(day_hour(now).1)
+    }
+
+    pub fn was_asked(&self, text: &str) -> bool {
+        self.uses.asked.iter().any(|q| q == text.trim())
+    }
+
+    /// Notes a question to Ask AI.
+    pub fn asked(&mut self, text: &str) {
+        let text = text.trim();
+        if text.is_empty() || text.contains(['\t', '\n']) || self.was_asked(text) {
+            return;
+        }
+        self.uses.asked.push(text.to_string());
+        let over = self.uses.asked.len().saturating_sub(ASKED_KEPT);
+        self.uses.asked.drain(..over);
+        self.save_uses();
+    }
+
+    /// The app whose last window closed last.
+    pub fn last_closed(&self) -> Option<&str> {
+        self.uses.closed.as_deref()
+    }
+
+    pub fn closed(&mut self, app_id: &str) {
+        if self.last_closed() != Some(app_id) && !app_id.contains(['\t', '\n']) {
+            self.uses.closed = Some(app_id.to_string());
+            self.save_uses();
+        }
+    }
+
+    /// Forgets every pick.
+    pub fn forget(&mut self) {
+        self.picks.clear();
+        self.uses = Uses::default();
+        self.save();
+        self.save_uses();
+    }
+
+    fn save_uses(&self) {
+        if let Some(path) = &self.path {
+            crate::store::save(path.with_file_name("uses.tsv"), self.uses.text());
+        }
+    }
+
+    pub fn boost(&self, key: &str, now: u64) -> u32 {
+        if !self.picks.contains_key(key) {
+            return 0;
+        }
+        let weight = self.weight(key, now);
         // Diminishing returns: the tenth pick adds less than the first.
         (MAX_BOOST * (1.0 - 1.0 / (1.0 + weight / 3.0))) as u32
     }
@@ -68,6 +210,13 @@ impl Frecency {
         e.0 = e.0.saturating_add(1);
         e.1 = now;
         self.save();
+        if !key.contains(['\t', '\n']) {
+            let (day, hour) = day_hour(now);
+            self.uses.used.push((key.to_string(), day, hour));
+            let over = self.uses.used.len().saturating_sub(USES_KEPT);
+            self.uses.used.drain(..over);
+            self.save_uses();
+        }
     }
 
     fn save(&self) {
@@ -123,6 +272,38 @@ mod tests {
         f.record("old", NOW - 60 * DAY);
         f.record("new", NOW - DAY);
         assert!(f.boost("new", NOW) > f.boost("old", NOW));
+    }
+
+    #[test]
+    fn a_habit_is_a_pick_around_this_hour_on_three_days() {
+        let uses = Uses::parse(
+            "used\ta\t1\t9\nused\ta\t2\t10\nused\ta\t3\t8\n\
+             used\tb\t1\t9\nused\tb\t1\t9\nused\tb\t2\t9\n\
+             used\tc\t1\t23\nused\tc\t2\t0\nused\tc\t3\t1\n",
+        );
+        assert_eq!(uses.habits(9), HashSet::from(["a"]));
+        assert_eq!(uses.habits(0), HashSet::from(["c"]));
+        assert!(uses.habits(15).is_empty());
+    }
+
+    #[test]
+    fn what_was_asked_and_closed_survives_a_reload_and_can_be_forgotten() {
+        let path =
+            std::env::temp_dir().join(format!("sextant-uses-{}/picks.tsv", std::process::id()));
+        let mut f = Frecency::load(path.clone());
+        f.record("app:a", NOW);
+        f.asked("why is the sky blue");
+        f.closed("a");
+        crate::store::flush();
+        let mut again = Frecency::load(path.clone());
+        assert!(again.was_asked("why is the sky blue"));
+        assert_eq!(again.last_closed(), Some("a"));
+        again.forget();
+        crate::store::flush();
+        let empty = Frecency::load(path.clone());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        assert_eq!((empty.picks("app:a"), empty.last_closed()), (0, None));
+        assert!(!empty.was_asked("why is the sky blue"));
     }
 
     #[test]

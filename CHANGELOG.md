@@ -2,6 +2,9 @@
 
 ## 0.8.1 (not released yet)
 
+- Before you type, Sextant lists the apps and actions you use most, recent searches and recent files. Delete takes a search off the list.
+- Recent files leave out temporary, hidden and build files, and one folder cannot fill the list. Both are settings.
+- The Apps and Actions filters list what you use most with nothing typed.
 - "Search the web" uses the search engine chosen in your default browser.
 - Apps, files and searches opened from Sextant come to the front.
 - When an app, file or link fails to open, a notification says so.

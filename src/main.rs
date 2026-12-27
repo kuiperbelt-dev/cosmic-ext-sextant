@@ -40,6 +40,7 @@ mod previewer;
 mod providers;
 mod removal;
 mod settings;
+mod start;
 mod store;
 mod superkey;
 #[cfg(test)]

@@ -280,6 +280,35 @@ impl Actions {
     }
 }
 
+impl Actions {
+    fn system_item(&self, i: usize, score: u32) -> Item {
+        let a = &SYSTEM[i];
+        Item {
+            provider: ProviderId::Actions,
+            key: format!("action:{}", a.id),
+            title: a.title.to_string(),
+            subtitle: Some(a.subtitle.to_string()),
+            icon: Some(self.action_icons[i].clone()),
+            score,
+            kind: Kind::Action,
+            date: None,
+        }
+    }
+
+    fn page_item(&self, page: &str, title: &str, score: u32) -> Item {
+        Item {
+            provider: ProviderId::Actions,
+            key: format!("settings:{page}"),
+            title: format!("{title} Settings"),
+            subtitle: Some("COSMIC Settings".to_string()),
+            icon: Some(self.settings_icon.clone()),
+            score,
+            kind: Kind::Action,
+            date: None,
+        }
+    }
+}
+
 impl Provider for Actions {
     fn id(&self) -> ProviderId {
         ProviderId::Actions
@@ -305,40 +334,38 @@ impl Provider for Actions {
                         continue;
                     }
                 }
-                items.push(Item {
-                    provider: ProviderId::Actions,
-                    key: format!("action:{}", a.id),
-                    title: a.title.to_string(),
-                    subtitle: Some(a.subtitle.to_string()),
-                    icon: Some(self.action_icons[i].clone()),
-                    score,
-                    kind: Kind::Action,
-                    date: None,
-                });
+                items.push(self.system_item(i, score));
             }
         }
-        for (page, title, keywords) in SETTINGS_PAGES {
+        for &(page, title, keywords) in SETTINGS_PAGES {
             let mut words = keywords.to_vec();
             words.push("settings");
             if let Some(score) = self.score(&q, title, &words) {
-                items.push(Item {
-                    provider: ProviderId::Actions,
-                    key: format!("settings:{page}"),
-                    title: format!("{title} Settings"),
-                    subtitle: Some("COSMIC Settings".to_string()),
-                    icon: Some(self.settings_icon.clone()),
-                    score,
-                    kind: Kind::Action,
-                    date: None,
-                });
+                items.push(self.page_item(page, title, score));
             }
         }
         items
     }
 
+    /// Not the Super key rows: they are offered, not suggested.
+    fn row(&self, key: &str) -> Option<Item> {
+        if let Some(page) = key.strip_prefix("settings:") {
+            let &(page, title, _) = SETTINGS_PAGES.iter().find(|p| p.0 == page)?;
+            return Some(self.page_item(page, title, 0));
+        }
+        let id = key.strip_prefix("action:")?;
+        let i = SYSTEM
+            .iter()
+            .position(|a| a.id == id && !matches!(a.run, Run::SuperKey(_)))?;
+        Some(self.system_item(i, 0))
+    }
+
     fn activate(&self, item: &Item) -> Outcome {
         if let Some(page) = item.key.strip_prefix("settings:") {
             return Outcome::Spawn(vec!["cosmic-settings".into(), page.into()]);
+        }
+        if let Some(text) = item.key.strip_prefix(SEARCH_KEY) {
+            return Outcome::Fill(text.to_string());
         }
         if item.key == ASK_SETUP_KEY {
             return open_settings();
@@ -403,6 +430,23 @@ pub fn ask_setup_row() -> Item {
         icon: Some(icon::from_name("dialog-question").size(32).handle()),
         score: 0,
         kind: Kind::Action,
+        date: None,
+    }
+}
+
+/// The key of a row that offers an earlier search again, before its text.
+pub const SEARCH_KEY: &str = "search:";
+
+/// Such a row. Enter puts the text back in the field.
+pub fn search_row(text: &str) -> Item {
+    Item {
+        provider: ProviderId::Actions,
+        key: format!("{SEARCH_KEY}{text}"),
+        title: text.to_string(),
+        subtitle: Some("Recent search".to_string()),
+        icon: Some(icon::from_name("system-search-symbolic").size(32).handle()),
+        score: 0,
+        kind: Kind::Search,
         date: None,
     }
 }

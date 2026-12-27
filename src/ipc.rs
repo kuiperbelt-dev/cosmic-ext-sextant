@@ -28,6 +28,10 @@ pub enum Command {
     DeleteCopies,
     /// Takes either back.
     UndoClear,
+    /// Forgets searches and picks, once the time to undo it is over.
+    Forget,
+    /// Takes that back.
+    UndoForget,
     /// Stops the service.
     Quit,
     /// The service's own word to itself: shows the launcher with the force quit a card
@@ -56,6 +60,8 @@ impl Command {
             "clear-clipboard" => Command::ClearClipboard,
             "delete-copies" => Command::DeleteCopies,
             "undo-clear" => Command::UndoClear,
+            "forget" => Command::Forget,
+            "undo-forget" => Command::UndoForget,
             "quit" => Command::Quit,
             "offered" => Command::Offered { sent_us: sent_us() },
             _ => return None,
@@ -72,6 +78,8 @@ impl Command {
             Command::ClearClipboard => "clear-clipboard\n".to_string(),
             Command::DeleteCopies => "delete-copies\n".to_string(),
             Command::UndoClear => "undo-clear\n".to_string(),
+            Command::Forget => "forget\n".to_string(),
+            Command::UndoForget => "undo-forget\n".to_string(),
             Command::Quit => "quit\n".to_string(),
             Command::Offered { sent_us } => format!("offered {sent_us}\n"),
         }
@@ -222,6 +230,8 @@ mod tests {
             Command::ClearClipboard,
             Command::DeleteCopies,
             Command::UndoClear,
+            Command::Forget,
+            Command::UndoForget,
             Command::Quit,
         ] {
             assert_eq!(Command::parse(&c.to_line()), Some(c));

@@ -85,6 +85,10 @@ pub struct Config {
     pub clipboard_keep_days: u32,
     /// Providers switched off, by [`provider_name`].
     pub providers_off: Vec<String>,
+    /// Apps, searches and files are listed before anything is typed.
+    pub suggestions: bool,
+    /// Temporary and build files are left out of the recent files.
+    pub hide_clutter: bool,
 }
 
 impl Default for Config {
@@ -102,6 +106,8 @@ impl Default for Config {
             clipboard_enabled: true,
             clipboard_keep_days: 30,
             providers_off: Vec::new(),
+            suggestions: true,
+            hide_clutter: true,
         }
     }
 }
@@ -599,6 +605,8 @@ mod tests {
             clipboard_enabled: false,
             clipboard_keep_days: 7,
             providers_off: vec!["Files".into()],
+            suggestions: false,
+            hide_clutter: false,
         };
         c.write_entry(&handle).unwrap();
         let back = Config::get_entry(&handle).unwrap();

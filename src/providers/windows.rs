@@ -44,6 +44,8 @@ struct Shared {
     /// Bumped on every change, so the provider copies only when needed.
     version: u64,
     control: Option<Control>,
+    /// The app ID whose last window closed last.
+    closed: Option<String>,
 }
 
 struct Control {
@@ -63,6 +65,10 @@ impl Handle {
             |_| Vec::new(),
             |s| s.windows.iter().map(|w| w.app_id.clone()).collect(),
         )
+    }
+
+    pub fn last_closed(&self) -> Option<String> {
+        self.0.lock().ok()?.closed.clone()
     }
 
     /// How many open windows carry one of `app_ids`.
@@ -295,6 +301,12 @@ impl Tracker {
             });
         }
         if let Ok(mut shared) = self.shared.lock() {
+            let gone = shared.windows.iter().find(|old| {
+                !old.app_id.is_empty() && !windows.iter().any(|w| w.app_id == old.app_id)
+            });
+            if let Some(gone) = gone {
+                shared.closed = Some(gone.app_id.clone());
+            }
             shared.windows = windows;
             shared.version += 1;
         }
@@ -435,6 +447,7 @@ mod tests {
             windows,
             version: 1,
             control: None,
+            closed: None,
         }));
         Windows::with_shared(shared)
     }
