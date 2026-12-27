@@ -156,7 +156,7 @@ limits set for each tool and what each can still do.
 | Ctrl+D | Forget the selected clipboard entry or earlier command |
 | Ctrl+Z | Undo a delete, a cleared history or taking the Super key, while the line says Undo |
 | Ctrl+Shift+P | Pin or unpin the selected clipboard entry |
-| Escape | Close |
+| Escape, or a click outside | Close |
 | Click, double-click | Select a row, open it. The actions in the preview pane can be clicked too |
 | Wheel | Move |
 

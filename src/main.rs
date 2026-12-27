@@ -30,6 +30,7 @@ mod launch;
 mod layout;
 mod notify;
 mod open_with;
+mod outside;
 mod pane;
 mod panel_area;
 mod previewer;

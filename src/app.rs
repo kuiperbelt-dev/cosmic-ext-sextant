@@ -61,6 +61,8 @@ pub enum Message {
     Select(usize),
     /// The wheel moved by this many rows, down being positive.
     Wheel(f32),
+    /// A click outside the launcher.
+    ClickedOutside,
     /// The search field lost the keyboard (a click outside it, Escape).
     Unfocused,
     /// The apps registered for the file in row `.1`, for lookup number `.0`.
@@ -106,6 +108,8 @@ pub enum Message {
     Configured(window::Id),
     /// The address of the toolkit's Wayland display.
     Display(usize),
+    /// The same address, for the surfaces that take a click outside.
+    Outside(usize),
     /// The compositor turned text input on for the launcher.
     TextInputEntered,
     /// A surface drew a frame.
@@ -130,6 +134,18 @@ impl std::fmt::Debug for Loaded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Loaded")
     }
+}
+
+/// How long what was typed comes back after a click outside closed the launcher.
+const KEPT_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What a click outside closed: the text, the mode, and when.
+type Kept = (String, Mode, std::time::Instant);
+
+/// What the next show brings back.
+fn still_kept(kept: Option<Kept>, now: std::time::Instant) -> Option<(String, Mode)> {
+    kept.filter(|(text, _, at)| !text.is_empty() && now.duration_since(*at) <= KEPT_FOR)
+        .map(|(text, mode, _)| (text, mode))
 }
 
 /// How long the launcher's line with Undo stays.
@@ -220,6 +236,11 @@ pub struct Sextant {
     ai_task: Option<cosmic::iced::task::Handle>,
     /// The question over the Delete and Cancel rows, while emptying the trash is asked about.
     confirm: Option<String>,
+    /// The surfaces that take a click outside, once the display is known.
+    backdrop: Option<crate::outside::Backdrop>,
+    kept: Option<Kept>,
+    /// The kept text is to be selected once the field has the keyboard.
+    select_kept: bool,
     /// The line under the search field that says what was just done, and its number.
     notice: Option<Notice>,
     notice_n: u64,
@@ -341,14 +362,26 @@ impl Sextant {
                 || self.engine.enabled(ProviderId::Calendar)))
         .then(|| crate::accounts::sign_in_row(&stuck));
         self.results = first_rows(std::mem::take(&mut self.results), saved, sign_in);
+        let kept =
+            still_kept(self.kept.take(), std::time::Instant::now()).filter(|_| only.is_none());
         if let Some(row) = only {
             self.results = vec![row];
         }
         self.list_top = 0;
         self.clicked = None;
         self.pane.reset();
+        self.select_kept = kept.is_some();
+        let again = kept.map(|(text, mode)| {
+            self.query = text;
+            self.mode = mode;
+            self.refresh()
+        });
         let height = self.panel_height();
         self.panel_area.created(height);
+        // Before the launcher's own surface, so it lies under it.
+        if let Some(backdrop) = &self.backdrop {
+            backdrop.open(&format!("{APP_ID}.outside"));
+        }
         let surface = layer_surface::get_layer_surface(SctkLayerSurfaceSettings {
             id,
             layer: Layer::Overlay,
@@ -376,6 +409,7 @@ impl Sextant {
             self.reload_preview_key(),
             probe,
             recent.unwrap_or_else(Task::none),
+            again.unwrap_or_else(Task::none),
         ])
     }
 
@@ -740,6 +774,9 @@ impl Sextant {
         if let Some(thumbs) = &self.thumbs {
             thumbs.request([]);
         }
+        if let Some(backdrop) = &self.backdrop {
+            backdrop.close();
+        }
         match self.surface.take() {
             Some(id) => {
                 log("hide");
@@ -840,6 +877,9 @@ impl Application for Sextant {
             ai: None,
             ai_task: None,
             confirm: None,
+            backdrop: None,
+            kept: None,
+            select_kept: false,
             notice: None,
             notice_n: 0,
             deleted: Held::default(),
@@ -1024,6 +1064,16 @@ impl Sextant {
                 Task::none()
             }
             Message::Escape if self.confirm.is_some() => self.refresh(),
+            Message::ClickedOutside if self.surface.is_some() => {
+                // While choosing an app the search behind the list is what was typed.
+                let text = match &self.open_with {
+                    Some(choosing) => choosing.back.query.clone(),
+                    None => self.query.clone(),
+                };
+                self.kept = Some((text, self.mode, std::time::Instant::now()));
+                self.hide()
+            }
+            Message::ClickedOutside => Task::none(),
             Message::Control(Command::Hide) | Message::Escape => self.hide(),
             Message::TrashCounted(n, count) => {
                 if n != self.file_search || self.surface.is_none() {
@@ -1471,6 +1521,21 @@ impl Sextant {
                 self.pane.accept(&key, generation, extra);
                 Task::none()
             }
+            // The first surface there is gives the display.
+            Message::Configured(id) if id == self.anchor => window::run(id, display_address)
+                .map(|address| cosmic::Action::App(Message::Outside(address))),
+            Message::Outside(0) => Task::none(),
+            Message::Outside(address) => {
+                // SAFETY: the toolkit's display lasts as long as the service does.
+                let started = unsafe { crate::outside::start(address as *mut std::ffi::c_void) };
+                let Some((backdrop, clicks)) = started else {
+                    return Task::none();
+                };
+                self.backdrop = Some(backdrop);
+                cosmic::task::stream(cosmic::iced::futures::StreamExt::map(clicks, |()| {
+                    cosmic::Action::App(Message::ClickedOutside)
+                }))
+            }
             Message::Configured(id) => {
                 if Some(id) != self.surface {
                     return Task::none();
@@ -1511,8 +1576,14 @@ impl Sextant {
                 ));
                 // Focus only once the surface exists; a focus task issued with
                 // get_layer_surface runs before it and typed keys go nowhere.
+                let select = if std::mem::take(&mut self.select_kept) {
+                    // Typing replaces the text that came back.
+                    text_input::select_all(search_id())
+                } else {
+                    Task::none()
+                };
                 Task::batch([
-                    text_input::focus(search_id()),
+                    text_input::focus(search_id()).chain(select),
                     pane,
                     window::scale_factor(id)
                         .map(|scale| cosmic::Action::App(Message::Scale(scale))),
@@ -2575,6 +2646,20 @@ mod tests {
         assert!(press(ch("a"), Modifiers::CTRL).is_none());
         assert!(press(ch("p"), Modifiers::ALT).is_none());
         assert!(press(ch(" "), Modifiers::LOGO).is_none());
+    }
+
+    #[test]
+    fn what_was_typed_comes_back_for_a_minute_after_a_click_outside() {
+        let at = std::time::Instant::now();
+        let kept = || Some(("tax 2024".to_string(), Mode::Files, at));
+        let after = |secs| still_kept(kept(), at + std::time::Duration::from_secs(secs));
+        assert_eq!(after(59), Some(("tax 2024".to_string(), Mode::Files)));
+        assert_eq!(after(61), None);
+        assert_eq!(
+            still_kept(Some((String::new(), Mode::All, at)), at),
+            None,
+            "nothing typed brings nothing back"
+        );
     }
 
     #[test]
