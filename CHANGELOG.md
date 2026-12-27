@@ -16,6 +16,7 @@
 - An empty list says why: no results, nothing copied yet, or a kind switched off, with "Turn on". Its button is hidden while it is off.
 - Among equally good file matches the last changed comes first, and file rows show a date.
 - File names are found with or without their accents.
+- "force quit" and "end task" work like "kill", "close" like "quit".
 - "80 + 20%" is 96: a percentage added or taken off is of the first number. Amounts of money show two decimals.
 
 ## 0.8.0 (2026-12-25)

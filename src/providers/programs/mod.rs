@@ -27,21 +27,25 @@ pub struct Words<'a> {
     pub name: &'a str,
 }
 
-/// `quit name` or `kill name`, the word typed whole.
+/// The words that ask for each, as people say them.
+const VERBS: &[(&str, Verb)] = &[
+    ("quit", Verb::Quit),
+    ("close", Verb::Quit),
+    ("kill", Verb::Kill),
+    ("force quit", Verb::Kill),
+    ("end task", Verb::Kill),
+];
+
+/// `quit name` or `kill name`, or another of [`VERBS`], typed whole.
 pub fn parse(query: &str) -> Option<Words<'_>> {
     let query = query.trim_start();
-    let (word, rest) = match query.split_once(char::is_whitespace) {
-        Some((word, rest)) => (word, Some(rest)),
-        None => (query, None),
-    };
-    let verb = if word.eq_ignore_ascii_case("quit") {
-        Verb::Quit
-    } else if word.eq_ignore_ascii_case("kill") {
-        Verb::Kill
-    } else {
-        return None;
-    };
-    let mut name = rest.unwrap_or_default().trim();
+    let (verb, rest) = VERBS.iter().find_map(|&(words, verb)| {
+        let start = query.get(..words.len())?;
+        let rest = &query[words.len()..];
+        let whole = rest.is_empty() || rest.starts_with(char::is_whitespace);
+        (whole && start.eq_ignore_ascii_case(words)).then_some((verb, rest))
+    })?;
+    let mut name = rest.trim();
     // A signal typed as the command line takes it: this kill is the ordinary one.
     if verb == Verb::Kill {
         let (first, rest) = name.split_once(char::is_whitespace).unwrap_or((name, ""));
@@ -415,6 +419,18 @@ mod tests {
         let mut items = rows(&mut Fuzzy::default(), &list(), &parse(query).unwrap());
         items.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.cmp(&b.title)));
         items.into_iter().map(|i| i.title).collect()
+    }
+
+    #[test]
+    fn force_quit_end_task_and_close_are_understood() {
+        let words = |q| parse(q).map(|w| (w.verb, w.name));
+        assert_eq!(words("force quit editor"), Some((Verb::Kill, "editor")));
+        assert_eq!(words("End Task big app"), Some((Verb::Kill, "big app")));
+        assert_eq!(words("close editor"), Some((Verb::Quit, "editor")));
+        assert_eq!(words("force quit"), Some((Verb::Kill, "")));
+        for q in ["force", "force quitting", "end", "end tasks", "closet", "é"] {
+            assert_eq!(words(q), None, "{q}");
+        }
     }
 
     #[test]
