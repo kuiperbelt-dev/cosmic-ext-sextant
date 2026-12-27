@@ -105,6 +105,17 @@ class Latencies(unittest.TestCase):
         ]
         self.assertEqual(sp.latencies(log)[0], [6.0])
 
+    def test_the_backdrop_made_before_the_launcher_is_not_the_launcher(self):
+        shows, _ = sp.latencies([
+            svc(0, "show, sent at %d" % (BASE - 1000)),
+            "[04:00:00.000500]  -> wl_compositor#31.create_surface(new id wl_surface#71)",
+            '[04:00:00.000600]  -> zwlr_layer_shell_v1#7.get_layer_surface(new id zwlr_layer_surface_v1#8, wl_surface#71, wl_output#3, 3, "x.outside")',
+            "[04:00:00.001000]  -> wl_compositor#31.create_surface(new id wl_surface#72)",
+            "[04:00:00.002000]  -> wl_surface#71.attach(wl_buffer#90, 0, 0)",
+            "[04:00:00.009000]  -> wl_surface#72.attach(wl_buffer#91, 0, 0)",
+        ])
+        self.assertEqual(shows, [10.0])
+
     def test_a_show_that_never_draws_counts_as_infinitely_slow(self):
         log = [
             svc(0, "show, sent at %d" % BASE),
