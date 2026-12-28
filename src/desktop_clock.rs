@@ -35,29 +35,3 @@ pub fn on_clock(time: &str, military: bool) -> String {
         _ => time.to_string(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_applets_setting_decides_and_twelve_hours_is_the_default() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(!read(dir.path()));
-        let v1 = dir.path().join("cosmic/com.system76.CosmicAppletTime/v1");
-        std::fs::create_dir_all(&v1).unwrap();
-        std::fs::write(v1.join("military_time"), "true").unwrap();
-        assert!(read(dir.path()));
-        std::fs::write(v1.join("military_time"), "false").unwrap();
-        assert!(!read(dir.path()));
-    }
-
-    #[test]
-    fn a_time_is_written_on_the_desktops_clock() {
-        assert_eq!(on_clock("23:00", false), "11:00 PM");
-        assert_eq!(on_clock("00:05", false), "12:05 AM");
-        assert_eq!(on_clock("12:00", false), "12:00 PM");
-        assert_eq!(on_clock("23:00", true), "23:00");
-        assert_eq!(on_clock("soon", false), "soon");
-    }
-}

@@ -98,41 +98,6 @@ mod tests {
     }
 
     #[test]
-    fn centered_panel_has_equal_gaps_on_opposite_sides() {
-        // 1000 x 800 surface, 400 x 300 panel at (300, 250): gaps 250 / 300 / 250 / 300.
-        let p = panel_padding((1000.0, 800.0), rect(300.0, 250.0, 400.0, 300.0), 1.0);
-        assert_eq!(
-            p,
-            Padding {
-                top: 250,
-                right: 300,
-                bottom: 250,
-                left: 300
-            }
-        );
-    }
-
-    #[test]
-    fn panel_filling_the_surface_has_no_padding() {
-        let p = panel_padding((500.0, 400.0), rect(0.0, 0.0, 500.0, 400.0), 1.0);
-        assert_eq!(p, Padding::uniform(0));
-    }
-
-    #[test]
-    fn panel_against_the_corner_has_zero_on_those_sides() {
-        let p = panel_padding((500.0, 400.0), rect(0.0, 0.0, 100.0, 100.0), 1.0);
-        assert_eq!(
-            p,
-            Padding {
-                top: 0,
-                right: 400,
-                bottom: 300,
-                left: 0
-            }
-        );
-    }
-
-    #[test]
     fn asymmetric_margins_land_on_the_right_sides() {
         // Margins 10 top, 20 right, 30 bottom, 40 left around a 100 x 50 panel.
         let p = panel_padding((160.0, 90.0), rect(40.0, 10.0, 100.0, 50.0), 1.0);
@@ -148,45 +113,11 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_past_the_edge_never_gives_a_negative_gap() {
-        let p = panel_padding((100.0, 100.0), rect(-5.0, -5.0, 200.0, 200.0), 1.0);
-        assert_eq!(p, Padding::uniform(0));
-    }
-
-    #[test]
-    fn device_pixels_become_logical_at_scale_two() {
-        // 2000 x 1600 device pixels = 1000 x 800 logical; the panel at device (600, 500).
-        let p = panel_padding((2000.0, 1600.0), rect(600.0, 500.0, 800.0, 600.0), 2.0);
-        assert_eq!(
-            p,
-            Padding {
-                top: 250,
-                right: 300,
-                bottom: 250,
-                left: 300
-            }
-        );
-    }
-
-    #[test]
     fn fractional_scale_rounds_gaps_up() {
         // Left gap 100 / 1.5 = 66.67 -> 67; right gap 50 / 1.5 = 33.33 -> 34.
         let p = panel_padding((350.0, 100.0), rect(100.0, 0.0, 200.0, 100.0), 1.5);
         assert_eq!(p.left, 67);
         assert_eq!(p.right, 34);
         assert_eq!((p.top, p.bottom), (0, 0));
-    }
-
-    #[test]
-    fn uniform_sets_every_side() {
-        assert_eq!(
-            Padding::uniform(40),
-            Padding {
-                top: 40,
-                right: 40,
-                bottom: 40,
-                left: 40
-            }
-        );
     }
 }

@@ -2877,14 +2877,6 @@ mod tests {
         assert_eq!(selected, 0);
     }
 
-    fn quit_row(name: &str) -> Item {
-        Item {
-            key: format!("stop?:quit:{name}"),
-            provider: ProviderId::Programs,
-            ..row(Kind::Quit)
-        }
-    }
-
     fn files_row(key: &str) -> Item {
         Item {
             key: key.to_string(),
@@ -2921,12 +2913,6 @@ mod tests {
             0,
         );
         assert_eq!(results[selected].key, "/c");
-    }
-
-    fn file_row() -> Item {
-        let mut item = row(Kind::File);
-        item.key = "/home/p/report.pdf".to_string();
-        item
     }
 
     /// With web search off there may be nothing but rows that wait.

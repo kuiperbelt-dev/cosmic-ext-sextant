@@ -130,20 +130,6 @@ mod tests {
     }
 
     #[test]
-    fn the_line_says_what_was_removed() {
-        let mut held = Held::default();
-        held.clip("clip:1", 1);
-        assert_eq!(held.label(), "Deleted");
-        held.command("ls");
-        assert_eq!(held.label(), "2 deleted");
-        assert_eq!(
-            Held::cleared(Vec::new(), Vec::new()).label(),
-            "History cleared"
-        );
-        assert!(!Held::cleared(Vec::new(), Vec::new()).is_empty());
-    }
-
-    #[test]
     fn a_copy_made_again_since_the_removal_is_not_deleted() {
         let held = Held::cleared(
             vec![

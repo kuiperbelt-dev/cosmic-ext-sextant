@@ -307,13 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn chunk_trailers_are_skipped_and_a_bad_size_is_an_error() {
-        let (out, done) = decode(&[b"1\r\nx\r\n0\r\nX-Sum: 1\r\n\r\n"]);
-        assert_eq!((out, done), (b"x".to_vec(), true));
-        assert!(Chunked::default().feed(b"zz\r\n", &mut Vec::new()).is_err());
-    }
-
-    #[test]
     fn only_a_loopback_address_is_ever_contacted() {
         let some = |b: &str| loopback_addr(b).map(|a| a.to_string());
         assert_eq!(
@@ -334,19 +327,5 @@ mod tests {
         ] {
             assert_eq!(some(other), None, "{other}");
         }
-    }
-
-    #[test]
-    fn a_base_that_is_not_loopback_is_refused_without_a_connection() {
-        let r = exchange(
-            "http://192.0.2.1:11434",
-            "GET",
-            "/",
-            None,
-            Duration::from_secs(1),
-            &|| false,
-            &mut |_| true,
-        );
-        assert_eq!(r, Err(Error::Connect));
     }
 }

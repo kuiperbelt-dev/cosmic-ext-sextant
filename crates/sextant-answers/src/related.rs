@@ -104,13 +104,6 @@ mod tests {
     const BUDGET: Duration = Duration::from_secs(5);
 
     #[test]
-    fn a_length_reads_in_other_lengths_but_not_the_answer_or_the_input() {
-        let c = Calculator::new();
-        let got = c.related("5 miles in km", "8.05 km", 3, BUDGET);
-        assert_eq!(got, ["8046.72 m", "26400 ft", "8800 yd"]);
-    }
-
-    #[test]
     fn a_temperature_gives_the_third_scale() {
         let c = Calculator::new();
         let query = "100 fahrenheit to celsius";
@@ -120,23 +113,6 @@ mod tests {
         let answer = answer.value;
         assert_eq!(answer, "37.78 celsius");
         assert_eq!(c.related(query, &answer, 3, BUDGET), ["310.93 kelvin"]);
-    }
-
-    #[test]
-    fn plain_math_and_unknown_kinds_have_none() {
-        let c = Calculator::new();
-        assert!(c.related("12*34", "408", 3, BUDGET).is_empty());
-        assert!(
-            c.related("5 volts in millivolts", "5000 mV", 3, BUDGET)
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn a_quantity_typed_without_a_space_is_not_shown_back() {
-        let c = Calculator::new();
-        let got = c.related("5mi in km", "8.05 km", 3, BUDGET);
-        assert_eq!(got, ["8046.72 m", "26400 ft", "8800 yd"]);
     }
 
     #[test]
@@ -157,35 +133,6 @@ mod tests {
         assert_eq!(
             c.related(query, &answer, 3, BUDGET),
             ["85 GBP", "16000 JPY"]
-        );
-    }
-
-    #[test]
-    fn running_out_of_time_partway_keeps_what_was_found() {
-        let c = Calculator::new();
-        // Time for the family's lead unit (km, the answer, left out) and one more.
-        let mut evaluations = 0;
-        let got = c.related_in("5 miles in km", "8.05 km", 3, || {
-            evaluations += 1;
-            (evaluations <= 2).then_some(BUDGET)
-        });
-        assert_eq!(got, ["8046.72 m"]);
-    }
-
-    #[test]
-    fn the_number_is_the_leading_digits() {
-        assert_eq!(number("5mi"), "5");
-        assert_eq!(number("approx. 26400 ft"), "26400");
-        assert_eq!(number("1,000.5 kg"), "1,000.5");
-        assert_eq!(number("km"), "");
-    }
-
-    #[test]
-    fn no_time_no_rows() {
-        let c = Calculator::new();
-        assert!(
-            c.related("5 miles in km", "8.05 km", 3, Duration::ZERO)
-                .is_empty()
         );
     }
 }

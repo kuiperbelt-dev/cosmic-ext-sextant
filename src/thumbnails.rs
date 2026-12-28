@@ -958,8 +958,6 @@ impl Drop for Thumbnails {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsStr;
-    use std::sync::mpsc;
     use tempfile::TempDir;
 
     #[test]
@@ -1078,27 +1076,6 @@ mod tests {
         assert_eq!(lookup(&cfg, &f, ThumbSize::Large), Lookup::Hit(p));
         set_mtime(&f, 2000);
         assert_eq!(lookup(&cfg, &f, ThumbSize::Large), Lookup::Miss);
-    }
-
-    /// Everything `serve` delivers for the pane's picture of `file`: the folder of the
-    /// thumbnail and whether it was the last.
-    fn pane_results(cfg: &Config, spec: ThumbnailerSpec, file: &Path) -> Vec<(String, bool)> {
-        let installed = Installed {
-            mime: MimeDb {
-                suffixes: HashMap::from([("tst".into(), (50, "image/x-test".into()))]),
-            },
-            specs: vec![spec],
-        };
-        let got = Mutex::new(Vec::new());
-        let request = (file.to_path_buf(), Want::Pane(ThumbSize::XLarge, 1.0));
-        serve(cfg, &installed, request, &|r| {
-            let dir = r.thumbnail.map_or("none".into(), |p| {
-                let dir = p.parent().unwrap().file_name().unwrap();
-                dir.to_string_lossy().into_owned()
-            });
-            got.lock().unwrap().push((dir, r.last));
-        });
-        got.into_inner().unwrap()
     }
 
     #[test]

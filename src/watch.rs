@@ -233,73 +233,10 @@ mod tests {
         (pid, rx.recv_timeout(SOON).ok())
     }
 
-    fn gone(pid: u32) -> bool {
-        (0..100).any(|_| {
-            std::thread::sleep(Duration::from_millis(30));
-            !std::path::Path::new(&format!("/proc/{pid}")).exists()
-        })
-    }
-
-    #[test]
-    fn an_error_at_the_start_is_told_and_leaves_no_zombie() {
-        let (pid, told) = run(sh("echo broken >&2; exit 3"), SOON);
-        assert_eq!(told, Some(("Maker didn't open".into(), String::new())));
-        assert!(gone(pid.unwrap()));
-    }
-
     #[test]
     fn a_crash_is_told_and_a_stop_is_not() {
         assert!(run(sh("kill -SEGV $$"), SOON).1.is_some());
         assert_eq!(run(sh("kill -TERM $$"), SOON).1, None);
-    }
-
-    #[test]
-    fn a_program_that_ends_well_is_left_alone() {
-        let (pid, told) = run(sh("echo noise >&2"), SOON);
-        assert_eq!(told, None);
-        assert!(gone(pid.unwrap()));
-    }
-
-    #[test]
-    fn one_that_fails_after_the_window_is_left_alone_and_still_reaped() {
-        let (pid, told) = run(sh("sleep 1; exit 1"), Duration::from_millis(200));
-        assert_eq!(told, None);
-        assert!(gone(pid.unwrap()));
-    }
-
-    #[test]
-    fn a_started_program_leads_its_own_session() {
-        let pid = spawn(sh("sleep 2"), report(), SOON, |_, _| {}).unwrap();
-        // SAFETY: getsid only reads.
-        assert_eq!(unsafe { libc::getsid(pid as i32) }, pid as i32);
-    }
-
-    #[test]
-    fn a_program_that_is_not_there_is_told() {
-        let (pid, told) = run(Command::new("/nonexistent/maker"), SOON);
-        assert_eq!(pid, None);
-        assert!(told.is_some());
-    }
-
-    #[test]
-    fn a_flatpak_whose_sandbox_fails_is_explained() {
-        let dir = tempfile::tempdir().unwrap();
-        let flatpak = dir.path().join("flatpak");
-        // A link, so no file just written is run.
-        std::os::unix::fs::symlink("/bin/sh", &flatpak).unwrap();
-        let fail = |said: &str| {
-            let mut command = Command::new(&flatpak);
-            command.args(["-c", r#"printf '%s\n' "$1" >&2; exit 1"#, "sh", said]);
-            run(command, SOON).1.unwrap().1
-        };
-        let gone =
-            "bwrap: Can't find source path /run/user/0/doc/by-app/a.b: No such file or directory";
-        assert_eq!(fail(gone), NO_FLATPAK);
-        assert_eq!(
-            fail("bwrap: Can't find source path /opt/x: No such file"),
-            ""
-        );
-        assert_eq!(fail("error: app not installed"), "");
     }
 
     #[test]

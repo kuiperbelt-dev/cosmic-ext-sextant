@@ -482,33 +482,6 @@ mod tests {
         assert_eq!(results[0].title, "Firefox");
     }
 
-    /// Typo matches under a strict one, with `picked` picked many times.
-    fn order_after_picking(picked: &str) -> Vec<String> {
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![
-                    ("fire strict", 41, Kind::App),
-                    ("fire whole", 40, Kind::App),
-                    ("fire whole too", 40, Kind::App),
-                    ("fire start", 20, Kind::App),
-                ],
-            ))],
-            Frecency::default(),
-        );
-        let mut results = e.search("fire", Mode::All, NOW);
-        let item = results.iter().find(|i| i.title == picked).unwrap().clone();
-        for _ in 0..100 {
-            e.activate(&item, NOW);
-        }
-        // Ranking again, as a slow provider's rows arriving does.
-        e.merge_from(&mut results, ProviderId::Files, Vec::new(), NOW);
-        let again = titles(&mut e, "fire");
-        let merged: Vec<String> = results.into_iter().map(|i| i.title).collect();
-        assert_eq!(merged, again);
-        again
-    }
-
     #[test]
     fn typo_matches_of_any_kind_come_after_every_strict_match_and_before_the_web() {
         let mut e = Engine::new(

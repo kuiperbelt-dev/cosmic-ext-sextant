@@ -256,22 +256,6 @@ fn proxy_variables_never_carry_a_loopback_question_and_its_key_elsewhere() {
     assert!(proxy.accept().is_err(), "something connected to the proxy");
 }
 
-/// A keyring whose lookup takes `for_how_long`.
-struct SlowKeyring(Duration);
-
-impl Keyring for SlowKeyring {
-    fn get(&self, _host: &str) -> Result<Option<Key>, KeyringError> {
-        std::thread::sleep(self.0);
-        Ok(Some(Key::new("sk-test-123").unwrap()))
-    }
-    fn set(&self, _: &str, _: &Key) -> Result<(), KeyringError> {
-        Ok(())
-    }
-    fn remove(&self, _: &str) -> Result<(), KeyringError> {
-        Ok(())
-    }
-}
-
 #[test]
 fn addresses_whose_host_could_differ_between_parsers_are_refused() {
     for tail in [

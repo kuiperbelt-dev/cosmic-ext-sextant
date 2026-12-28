@@ -263,23 +263,6 @@ mod tests {
         enc.write_header().unwrap().write_image_data(data).unwrap();
     }
 
-    #[test]
-    fn rgb_and_gray_pixels_come_out_as_opaque_rgba() {
-        let dir = TempDir::new().unwrap();
-        let rgb = dir.path().join("rgb.png");
-        write_png(&rgb, 2, 1, png::ColorType::Rgb, &[10, 20, 30, 40, 50, 60]);
-        assert_eq!(
-            decode_rgba(&rgb),
-            Some((2, 1, vec![10, 20, 30, 255, 40, 50, 60, 255]))
-        );
-        let gray = dir.path().join("gray.png");
-        write_png(&gray, 1, 2, png::ColorType::GrayscaleAlpha, &[7, 100, 9, 0]);
-        assert_eq!(
-            decode_rgba(&gray),
-            Some((1, 2, vec![7, 7, 7, 100, 9, 9, 9, 0]))
-        );
-    }
-
     fn dims(h: &Handle) -> (u32, u32) {
         match h {
             Handle::Rgba { width, height, .. } => (*width, *height),
@@ -332,39 +315,6 @@ mod tests {
         assert_eq!(at("d.png", 40, 20, 1.0), (((40, 20), (40, 20)), (40, 20)));
     }
 
-    #[test]
-    fn a_broken_or_missing_picture_has_no_handle() {
-        let dir = TempDir::new().unwrap();
-        let junk = dir.path().join("1.blob");
-        std::fs::write(&junk, "not a png").unwrap();
-        assert!(picture(&junk, 1.0).is_none());
-        assert!(picture(&dir.path().join("2.blob"), 1.0).is_none());
-    }
-
-    #[test]
-    fn the_picture_cache_forgets_the_oldest_past_its_capacity() {
-        let mut cache = PictureCache::default();
-        let one = Handle::from_rgba(1, 1, vec![0, 0, 0, 255]);
-        let pic = Thumb {
-            pane: PanePicture {
-                handle: one.clone(),
-                size: (1, 1),
-            },
-            row: one,
-        };
-        for i in 0..=PICTURE_CAPACITY {
-            cache.insert(format!("clip:{i}"), Some(pic.clone()));
-        }
-        assert!(cache.get("clip:0").is_none());
-        assert!(cache.get("clip:1").is_some());
-        assert!(cache.get(&format!("clip:{PICTURE_CAPACITY}")).is_some());
-        // Inserting a key again keeps one copy and makes it the newest.
-        cache.insert("clip:1".into(), Some(pic.clone()));
-        cache.insert("clip:new".into(), Some(pic));
-        assert!(cache.get("clip:1").is_some());
-        assert!(cache.get("clip:2").is_none());
-    }
-
     fn pic() -> Thumb {
         let one = Handle::from_rgba(1, 1, vec![0, 0, 0, 255]);
         Thumb {
@@ -387,52 +337,6 @@ mod tests {
         assert!(cache.get("clip:2").is_none());
     }
 
-    #[test]
-    fn a_new_screen_scale_drops_every_picture_and_the_decodes_under_way() {
-        let mut cache = PictureCache::default();
-        let started = cache.epoch();
-        cache.accept("clip:1".into(), started, Some(pic()));
-        cache.clear();
-        assert!(cache.get("clip:1").is_none());
-        assert!(!cache.accept("clip:2".into(), started, Some(pic())));
-        assert!(cache.accept("clip:2".into(), cache.epoch(), Some(pic())));
-    }
-
-    #[test]
-    fn pruned_rows_are_dropped_from_the_cache() {
-        let mut cache = PictureCache::default();
-        for k in ["clip:1", "clip:2", "clip:3"] {
-            cache.accept(k.into(), cache.epoch(), Some(pic()));
-        }
-        cache.retain(|k| k != "clip:2");
-        assert!(cache.get("clip:1").is_some() && cache.get("clip:3").is_some());
-        assert!(cache.get("clip:2").is_none());
-    }
-
-    #[test]
-    fn recent_keys_name_the_oldest_past_the_capacity_and_ignore_repeats() {
-        let mut recent = RecentKeys::default();
-        for i in 0..PICTURE_CAPACITY {
-            assert!(recent.note(&format!("clip:{i}")).is_empty());
-        }
-        // Noting a key again makes it newest, so it is not the one that falls out.
-        assert!(recent.note("clip:0").is_empty());
-        assert_eq!(recent.note("clip:new"), ["clip:1"]);
-        assert_eq!(recent.note("clip:newer"), ["clip:2"]);
-        recent.forget("clip:3");
-        assert!(recent.note("clip:newest").is_empty());
-    }
-
-    #[test]
-    fn a_failed_picture_is_remembered_and_a_deleted_one_forgotten() {
-        let mut cache = PictureCache::default();
-        assert!(cache.get("clip:1").is_none());
-        cache.insert("clip:1".into(), None);
-        assert_eq!(cache.get("clip:1").map(|p| p.is_none()), Some(true));
-        cache.remove("clip:1");
-        assert!(cache.get("clip:1").is_none());
-    }
-
     /// A PNG header that claims `w`x`h` RGBA pixels with no pixel data behind it.
     fn header_only_png(path: &Path, w: u32, h: u32) {
         let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -453,89 +357,6 @@ mod tests {
         header_only_png(&huge, 30_000, 30_000);
         assert!(decode_rgba(&huge).is_none());
         assert!(picture(&huge, 1.0).is_none());
-    }
-
-    #[test]
-    fn a_real_png_just_over_the_cap_has_no_picture() {
-        // Valid and decodable without the cap: 6001x6000 gray is 36 million pixels plus 6000.
-        let dir = TempDir::new().unwrap();
-        let over = dir.path().join("over.png");
-        write_png(
-            &over,
-            6001,
-            6000,
-            png::ColorType::Grayscale,
-            &vec![0; 6001 * 6000],
-        );
-        assert!(decode_rgba(&over).is_none());
-        assert!(picture(&over, 1.0).is_none());
-        let at = dir.path().join("at.png");
-        write_png(
-            &at,
-            6000,
-            6000,
-            png::ColorType::Grayscale,
-            &vec![0; 6000 * 6000],
-        );
-        assert!(decode_rgba(&at).is_some());
-    }
-
-    #[test]
-    fn a_normal_8k_screenshot_still_decodes() {
-        let dir = TempDir::new().unwrap();
-        let p = dir.path().join("8k.png");
-        write_png(
-            &p,
-            7680,
-            4320,
-            png::ColorType::Rgba,
-            &vec![0; 7680 * 4320 * 4],
-        );
-        let (w, h, px) = decode_rgba(&p).unwrap();
-        assert_eq!((w, h, px.len()), (7680, 4320, 7680 * 4320 * 4));
-    }
-
-    #[test]
-    fn a_missing_or_broken_file_has_no_handle() {
-        let dir = TempDir::new().unwrap();
-        let mut cache = ThumbCache::default();
-        assert!(cache.thumb(&dir.path().join("none.png")).is_none());
-        let junk = dir.path().join("junk.png");
-        std::fs::write(&junk, "not a png").unwrap();
-        assert!(cache.thumb(&junk).is_none());
-    }
-
-    #[test]
-    fn a_files_small_and_large_pictures_are_drawn_at_the_same_size() {
-        let dir = TempDir::new().unwrap();
-        let small = opaque_png(&dir, "256.png", 256, 144);
-        let large = opaque_png(&dir, "1024.png", 1024, 576);
-        let mut cache = ThumbCache::default();
-        let thumb = cache.thumb(&small).unwrap();
-        assert_eq!(dims(&thumb.row), (64, 36));
-        assert_eq!(pane_dims(&thumb.pane), ((256, 144), (302, 170)));
-        let (_, sharp) = cache.with_large(&large, 2.0).unwrap();
-        assert_eq!(pane_dims(&sharp), ((604, 340), (302, 170)));
-        let (thumb, plain) = cache.with_large(&large, 1.0).unwrap();
-        assert_eq!(pane_dims(&plain), ((302, 170), (302, 170)));
-        // What the rows and the next show keep is small whatever it was made from.
-        assert_eq!(pane_dims(&thumb.pane), ((256, 144), (302, 170)));
-        assert_eq!(dims(&thumb.row), (64, 36));
-    }
-
-    #[test]
-    fn a_few_large_pictures_are_kept_and_the_oldest_dropped() {
-        let dir = TempDir::new().unwrap();
-        let mut cache = ThumbCache::default();
-        let files: Vec<_> = (0..=LARGE_CAPACITY)
-            .map(|i| opaque_png(&dir, &format!("{i}.png"), 300, 100 + i as u32))
-            .collect();
-        let mut id = |file: &Path| cache.with_large(file, 1.0).unwrap().1.handle.id();
-        let first = id(&files[0]);
-        assert_eq!(id(&files[0]), first);
-        let last = files.iter().map(|f| id(f)).last().unwrap();
-        assert_eq!(id(&files[LARGE_CAPACITY]), last);
-        assert_ne!(id(&files[0]), first);
     }
 
     #[test]

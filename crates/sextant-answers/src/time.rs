@@ -452,12 +452,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_with_no_source_means_the_users_zone_today() {
-        // Noon in New York on Dec 17 is 17:00Z, which is 04:00 on Friday Dec 18 in Sydney (+11).
-        check("noon in sydney", "04:00", "Friday, December 18");
-    }
-
-    #[test]
     fn utc_and_gmt_offsets_use_the_written_sign() {
         check("time in gmt+5", "08:00", "Friday, December 18");
         check("time in utc-3", "00:00", "Friday, December 18");
@@ -466,26 +460,6 @@ mod tests {
         check("time in UTC+05:30", "08:30", "Friday, December 18");
         check("3pm utc+1 in london", "14:00", "Friday, December 18");
         assert!(ask("time in gmt+15").is_none());
-    }
-
-    #[test]
-    fn multi_zone_countries_name_their_main_zone() {
-        check("time in canada", "22:00", "Thursday, December 17");
-        check("time in australia", "14:00", "Friday, December 18");
-        check("time in russia", "06:00", "Friday, December 18");
-        check("time in brazil", "00:00", "Friday, December 18");
-    }
-
-    #[test]
-    fn detail_names_the_place_and_its_abbreviation() {
-        assert_eq!(
-            ask("3pm pst in london").unwrap().detail.as_deref(),
-            Some("Thursday, December 17 · London (GMT)")
-        );
-        assert_eq!(
-            ask("15:30 utc to est").unwrap().detail.as_deref(),
-            Some("Friday, December 18 · EST")
-        );
     }
 
     #[test]

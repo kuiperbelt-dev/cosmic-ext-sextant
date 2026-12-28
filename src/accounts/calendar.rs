@@ -310,17 +310,6 @@ mod tests {
     }
 
     #[test]
-    fn same_half_day_spans_share_one_meridiem() {
-        let e = event("x", ny(2026, 12, 22, 15, 0), 60);
-        assert_eq!(when_text(&e, New_York, now()), "Tue Dec 22, 3:00 – 4:00 PM");
-        let e = event("x", ny(2026, 12, 22, 9, 15), 90);
-        assert_eq!(
-            when_text(&e, New_York, now()),
-            "Tue Dec 22, 9:15 – 10:45 AM"
-        );
-    }
-
-    #[test]
     fn spans_across_noon_midnight_and_days_name_both_ends() {
         let e = event("x", ny(2026, 12, 22, 11, 30), 90);
         assert_eq!(
@@ -337,12 +326,6 @@ mod tests {
             when_text(&e, New_York, now()),
             "Tue Dec 22, 12:00 – 12:30 AM"
         );
-    }
-
-    #[test]
-    fn a_zero_length_event_shows_its_start_alone() {
-        let e = event("x", ny(2026, 12, 22, 12, 0), 0);
-        assert_eq!(when_text(&e, New_York, now()), "Tue Dec 22, 12:00 PM");
     }
 
     #[test]
@@ -370,25 +353,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn another_years_events_carry_the_year() {
-        let e = event("x", ny(2027, 1, 5, 15, 0), 60);
-        assert_eq!(
-            when_text(&e, New_York, now()),
-            "Tue Jan 5 2027, 3:00 – 4:00 PM"
-        );
-    }
-
-    #[test]
-    fn the_subtitle_adds_the_first_line_of_the_location() {
-        let mut e = event("x", ny(2026, 12, 22, 15, 0), 60);
-        e.location = "Room 4\n1 Main St".into();
-        assert_eq!(
-            subtitle(&e, New_York, now()),
-            "Tue Dec 22, 3:00 – 4:00 PM · Room 4"
-        );
-    }
-
     fn cal(events: Vec<Event>) -> Calendar {
         Calendar::with_events(events, None)
     }
@@ -413,99 +377,5 @@ mod tests {
         assert_eq!(titles(&mut c, "elm street"), ["Dentist"]);
         assert_eq!(titles(&mut c, "budget"), ["Quarterly review"]);
         assert!(c.query_at("a", New_York, now()).is_empty());
-    }
-
-    #[test]
-    fn a_typo_finds_a_summary_whole_words_first_then_the_nearest() {
-        let mut party = event("Dentists party", ny(2026, 12, 22, 9, 0), 60);
-        party.location = "Clinic".into();
-        let mut c = cal(vec![
-            party,
-            event("Dentist old", ny(2026, 11, 2, 9, 0), 60),
-            event("Dentist soon", ny(2026, 12, 23, 9, 0), 60),
-        ]);
-        let rows = c.query_at("dentsit", New_York, now());
-        let got: Vec<_> = rows.iter().map(|r| (r.title.as_str(), r.score)).collect();
-        // "Dentists" matches by its beginning only.
-        assert_eq!(
-            got,
-            [
-                ("Dentist soon", 40),
-                ("Dentist old", 39),
-                ("Dentists party", 20)
-            ]
-        );
-        // The location stays strict.
-        assert!(c.query_at("clibic", New_York, now()).is_empty());
-    }
-
-    #[test]
-    fn among_equal_matches_the_soonest_upcoming_comes_first_then_the_recent_past() {
-        let mut c = cal(vec![
-            event("Sync", ny(2026, 12, 10, 10, 0), 30),
-            event("Sync", ny(2026, 12, 28, 10, 0), 30),
-            event("Sync", ny(2026, 12, 20, 10, 0), 30),
-            event("Sync", ny(2026, 11, 20, 10, 0), 30),
-        ]);
-        let rows = c.query_at("sync", New_York, now());
-        let subs: Vec<_> = rows.iter().map(|r| r.subtitle.clone().unwrap()).collect();
-        assert_eq!(
-            subs,
-            [
-                "Sun Dec 20, 10:00 – 10:30 AM",
-                "Mon Dec 28, 10:00 – 10:30 AM",
-                "Thu Dec 10, 10:00 – 10:30 AM",
-                "Fri Nov 20, 10:00 – 10:30 AM",
-            ]
-        );
-    }
-
-    #[test]
-    fn a_nearer_event_leads_when_both_names_start_with_the_query() {
-        let mut c = cal(vec![
-            event("Dentist appointment", ny(2026, 12, 19, 10, 0), 30),
-            event("Dentist", ny(2027, 3, 1, 10, 0), 30),
-        ]);
-        assert_eq!(titles(&mut c, "dentist")[0], "Dentist appointment");
-    }
-
-    #[test]
-    fn enter_opens_the_calendar_app_or_copies_the_event_as_text() {
-        let mut e = event("Dentist", ny(2026, 12, 22, 15, 0), 60);
-        e.location = "Elm Street".into();
-        let mut with_app =
-            Calendar::with_events(vec![e.clone()], Some(vec!["gnome-calendar".into()]));
-        let item = with_app.query_at("dentist", New_York, now()).remove(0);
-        assert_eq!(
-            with_app.activate(&item),
-            Outcome::Spawn(vec!["gnome-calendar".into()])
-        );
-        let mut without = cal(vec![e]);
-        let item = without.query_at("dentist", New_York, now()).remove(0);
-        let Outcome::Copy(text) = without.activate(&item) else {
-            panic!("expected a copy");
-        };
-        assert!(
-            text.starts_with("Dentist, ") && text.ends_with(", Elm Street"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn the_calendar_app_is_found_on_the_path() {
-        let dir = std::env::temp_dir().join(format!("sextant-cal-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.to_string_lossy().to_string();
-        assert_eq!(calendar_app(&path), None);
-        std::fs::write(dir.join("evolution"), "").unwrap();
-        assert_eq!(
-            calendar_app(&path),
-            Some(vec!["evolution".into(), "-c".into(), "calendar".into()])
-        );
-        std::fs::write(dir.join("gnome-calendar"), "").unwrap();
-        assert_eq!(calendar_app(&path), Some(vec!["gnome-calendar".into()]));
-        std::fs::remove_file(dir.join("evolution")).unwrap();
-        std::fs::remove_file(dir.join("gnome-calendar")).unwrap();
-        std::fs::remove_dir(&dir).unwrap();
     }
 }

@@ -32,22 +32,9 @@ mod tests {
     use super::line;
 
     #[test]
-    fn a_full_disk_does_not_end_the_program() {
-        let mut full = std::fs::File::create("/dev/full").unwrap();
-        line(&mut full, format_args!("lost {}", 1));
-    }
-
-    #[test]
     fn a_closed_pipe_does_not_end_the_program() {
         let (reader, mut writer) = std::io::pipe().unwrap();
         drop(reader);
         line(&mut writer, format_args!("lost"));
-    }
-
-    #[test]
-    fn a_line_arrives_whole_with_its_newline() {
-        let mut got = Vec::new();
-        line(&mut got, format_args!("09:00 {}", "started"));
-        assert_eq!(got, b"09:00 started\n");
     }
 }

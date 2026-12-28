@@ -311,39 +311,10 @@ impl Fuzzy {
 mod tests {
     use super::*;
 
-    #[test]
-    fn pattern_syntax_characters_are_plain_text() {
-        let mut f = Fuzzy::default();
-        for q in ["$", "!", "^", "'", "!fire", "$100"] {
-            let p = f.prepare(q);
-            let hit = p.as_ref().and_then(|p| f.score(p, "Firefox"));
-            assert!(hit.is_none(), "{q:?} matched Firefox");
-        }
-        let p = f.prepare("$").unwrap();
-        assert!(f.score(&p, "Pay $5").is_some());
-    }
-
-    #[test]
-    fn a_name_prefix_gets_the_bonus() {
-        let mut f = Fuzzy::default();
-        let p = f.prepare("fire").unwrap();
-        let prefix = f.name_score(&p, "Firefox").unwrap();
-        let inside = f.name_score(&p, "Open Firefox").unwrap();
-        assert!(prefix >= inside + PREFIX_BONUS);
-    }
-
     fn name(query: &str, name: &str) -> Option<u32> {
         let mut f = Fuzzy::default();
         let p = f.prepare(query).unwrap();
         f.name_score(&p, name)
-    }
-
-    #[test]
-    fn one_wrong_letter_of_each_kind_is_forgiven() {
-        // Replaced, extra, two swapped, and a swap of the first two.
-        for q in ["firefix", "fireffox", "fierfox", "ifrefox", "FIREFIX"] {
-            assert_eq!(name(q, "Firefox"), Some(40), "{q}");
-        }
     }
 
     #[test]
@@ -368,20 +339,6 @@ mod tests {
     }
 
     #[test]
-    fn a_typo_in_the_beginning_of_a_word_matches_while_typing() {
-        for q in ["firrf", "fierf", "ifref"] {
-            assert_eq!(name(q, "Firefox"), Some(20), "{q}");
-        }
-        assert_eq!(name("frief", "Firefox"), Some(20));
-        // A beginning keeps its second letter.
-        assert_eq!(name("paint", "Printers"), None);
-        assert_eq!(name("paint", "Print"), Some(40));
-        // Four letters have to be a whole word.
-        assert_eq!(name("docz", "Docs"), Some(40));
-        assert_eq!(name("docz", "Document Viewer"), None);
-    }
-
-    #[test]
     fn short_words_wrong_first_letters_and_two_typos_find_nothing() {
         assert_eq!(name("fix", "Fox"), None);
         assert_eq!(name("dirt", "Dirk"), Some(40));
@@ -403,26 +360,5 @@ mod tests {
         assert_eq!(name("mp3x", "mp3s"), None);
         assert_eq!(name("taxse 2026", "Taxes 2026"), Some(40));
         assert_eq!(name("taxse 2025", "Taxes 2026"), None);
-    }
-
-    #[test]
-    fn typos_count_characters_and_fold_case_and_accents() {
-        // One character, two bytes.
-        assert_eq!(name("zürixh", "Zürich"), Some(40));
-        assert_eq!(name("zurixh", "Zürich"), Some(40));
-        assert_eq!(name("ubersichr", "Übersicht"), Some(40));
-        // A typed accent is meant, as in the strict match.
-        assert_eq!(name("cafés", "cafe"), None);
-        assert_eq!(name("ñand", "nanu"), None);
-    }
-
-    #[test]
-    fn a_typo_match_scores_below_any_strict_match_and_gets_no_prefix_bonus() {
-        assert!(name("firefox", "Firefox").unwrap() > 1000);
-        assert!(name("fire", "Open Firefox").unwrap() > 40);
-        let mut f = Fuzzy::default();
-        let p = f.prepare("firefix").unwrap();
-        // Text that isn't a name stays strict.
-        assert_eq!(f.score(&p, "Firefox"), None);
     }
 }

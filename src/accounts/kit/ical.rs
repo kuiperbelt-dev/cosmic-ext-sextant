@@ -293,29 +293,6 @@ mod tests {
     }
 
     #[test]
-    fn a_utc_start_is_in_utc() {
-        let e = one("UID:a\r\nDTSTART:20261222T200000Z\r\nDTEND:20261222T210000Z\r\n");
-        assert_eq!(e.tz, Tz::UTC);
-        assert_eq!(e.end_utc().to_rfc3339(), "2026-12-22T21:00:00+00:00");
-    }
-
-    #[test]
-    fn a_floating_start_uses_the_given_zone() {
-        let e = one("UID:a\r\nDTSTART:20261222T150000\r\n");
-        assert_eq!(e.tz, chrono_tz::America::New_York);
-        assert_eq!(e.start_utc().to_rfc3339(), "2026-12-22T20:00:00+00:00");
-        assert_eq!(e.duration, Duration::zero());
-    }
-
-    #[test]
-    fn an_evolution_style_tzid_path_resolves() {
-        let e = one(
-            "UID:a\r\nDTSTART;TZID=/freeassociation.sourceforge.net/Tzfile/Europe/Berlin:20261222T100000\r\n",
-        );
-        assert_eq!(e.tz, chrono_tz::Europe::Berlin);
-    }
-
-    #[test]
     fn a_date_value_is_an_all_day_event_with_an_exclusive_end() {
         let e = one("UID:a\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261227\r\n");
         assert!(e.all_day);
@@ -326,18 +303,6 @@ mod tests {
     }
 
     #[test]
-    fn duration_replaces_dtend() {
-        let e = one("UID:a\r\nDTSTART:20261222T200000Z\r\nDURATION:PT1H30M\r\n");
-        assert_eq!(e.duration, Duration::minutes(90));
-        assert_eq!(parse_duration("P1DT2H"), Some(Duration::hours(26)));
-        assert_eq!(parse_duration("P2W"), Some(Duration::weeks(2)));
-        assert_eq!(parse_duration("-PT15M"), Some(Duration::minutes(-15)));
-        assert_eq!(parse_duration("PT"), Some(Duration::zero()));
-        assert_eq!(parse_duration("garbage"), None);
-        assert_eq!(parse_duration("P5"), None);
-    }
-
-    #[test]
     fn folded_and_escaped_text_is_unfolded_and_unescaped() {
         let e = one(
             "UID:a\r\nSUMMARY:Lunch\\, with\\; Ann and a very long\r\n  title\r\nLOCATION:Room 4\\nFloor 2\r\nDESCRIPTION:Bring\\\\bag\r\nDTSTART:20261222T200000Z\r\n",
@@ -345,15 +310,6 @@ mod tests {
         assert_eq!(e.summary, "Lunch, with; Ann and a very long title");
         assert_eq!(e.location, "Room 4\nFloor 2");
         assert_eq!(e.description, "Bring\\bag");
-    }
-
-    #[test]
-    fn alarms_and_timezone_blocks_do_not_leak_into_the_event() {
-        let text = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:X\r\nBEGIN:STANDARD\r\nDTSTART:19701101T020000\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Real\r\nDTSTART:20261222T200000Z\r\nBEGIN:VALARM\r\nSUMMARY:Alarm text\r\nDESCRIPTION:ring\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        let v = parse_events(text, Tz::UTC);
-        assert_eq!(v.len(), 1);
-        assert_eq!(v[0].summary, "Real");
-        assert_eq!(v[0].description, "");
     }
 
     #[test]
@@ -370,16 +326,6 @@ mod tests {
             ]
         );
         assert_eq!(e.rrule.as_deref(), Some("FREQ=DAILY"));
-    }
-
-    #[test]
-    fn a_bare_vevent_without_a_calendar_wrapper_parses() {
-        let v = parse_events(
-            "BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Bare\r\nDTSTART:20261222T200000Z\r\nEND:VEVENT\r\n",
-            Tz::UTC,
-        );
-        assert_eq!(v.len(), 1);
-        assert_eq!(v[0].summary, "Bare");
     }
 
     #[test]

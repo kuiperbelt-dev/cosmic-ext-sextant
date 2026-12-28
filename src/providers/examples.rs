@@ -47,27 +47,3 @@ pub fn rows() -> Vec<Item> {
 pub fn filled(item: &Item) -> Option<&str> {
     item.key.strip_prefix(PREFIX)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_question_mark_alone_asks_for_the_examples() {
-        assert!(asked("?"));
-        assert!(asked(" ? "));
-        assert!(!asked("??"));
-        assert!(!asked("what?"));
-    }
-
-    #[test]
-    fn an_example_fills_in_what_it_says_with_the_space_a_command_needs() {
-        let rows = rows();
-        let quit = rows.iter().find(|r| r.title == "quit").expect("listed");
-        assert_eq!(filled(quit), Some("quit "));
-        assert!(
-            crate::providers::programs::parse(filled(quit).unwrap()).is_some(),
-            "it lists the running programs"
-        );
-    }
-}

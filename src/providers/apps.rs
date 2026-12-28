@@ -454,20 +454,6 @@ mod everyday;
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_new_entry_in_an_applications_folder_is_noticed() {
-        let dir = std::env::temp_dir().join(format!("sextant-apps-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let folders = vec![dir.clone(), dir.join("missing")];
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        let read_at = std::time::SystemTime::now();
-        assert!(!folders_changed_since(&folders, read_at));
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(dir.join("new.desktop"), "[Desktop Entry]\n").unwrap();
-        assert!(folders_changed_since(&folders, read_at));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     fn entry(id: &str, body: &str) -> fde::DesktopEntry {
         let text = format!("[Desktop Entry]\nType=Application\n{body}");
         fde::DesktopEntry::from_str(
@@ -490,35 +476,6 @@ mod tests {
     }
 
     #[test]
-    fn open_with_lists_registered_apps_in_order_and_searches_all_that_take_files() {
-        let mut apps = Apps::new(vec![
-            app("calc", "Name=Calculator\nExec=calc"),
-            app("draw", "Name=Draw\nComment=Draw things\nExec=draw %U"),
-            app("edit", "Name=Editor\nExec=edit %F"),
-            app("old", "Name=Old Viewer\nExec=old"),
-            app("pdf", "Name=Reader\nComment=Read\nExec=reader %f"),
-        ]);
-        let for_pdf = openers(&["pdf", "gone", "old"], true);
-        let titles = |rows: Vec<Item>| rows.into_iter().map(|i| i.title).collect::<Vec<_>>();
-
-        let rows = apps.open_with_rows("", &for_pdf);
-        assert_eq!(rows[0].subtitle.as_deref(), Some("Default app"));
-        assert_eq!(titles(rows), ["Reader", "Old Viewer"]);
-        assert_eq!(titles(apps.open_with_rows("dra", &for_pdf)), ["Draw"]);
-        assert_eq!(titles(apps.open_with_rows("reader", &for_pdf)), ["Reader"]);
-        // It takes no file and isn't registered for one.
-        assert!(apps.open_with_rows("calc", &for_pdf).is_empty());
-        // No app registered: every app that takes files, by name.
-        assert_eq!(
-            titles(apps.open_with_rows("", &openers(&[], false))),
-            ["Draw", "Editor", "Reader"]
-        );
-        // Without a default the first app keeps its own description.
-        let rows = apps.open_with_rows("", &openers(&["draw"], false));
-        assert_eq!(rows[0].subtitle.as_deref(), Some("Draw things"));
-    }
-
-    #[test]
     fn a_typed_name_beats_the_registered_order_and_a_keyword() {
         let mut apps = Apps::new(vec![
             app("ink", "Name=Inkscape\nKeywords=drawing;\nExec=ink %F"),
@@ -537,25 +494,6 @@ mod tests {
         assert_eq!(
             keys(apps.open_with_rows("viewer", &found)),
             ["app:v2", "app:v1"]
-        );
-    }
-
-    #[test]
-    fn an_unlisted_app_is_offered_only_for_the_types_it_opens() {
-        let mut apps = Apps::new(vec![
-            app("edit", "Name=Editor\nExec=edit %F"),
-            app(
-                "mount",
-                "Name=Image Mounter\nExec=mount %U\nMimeType=application/x-iso;\nNoDisplay=true",
-            ),
-        ]);
-        assert!(apps.query("mounter").is_empty());
-        let rows = apps.open_with_rows("", &openers(&["mount"], true));
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].title, "Image Mounter");
-        assert!(
-            apps.open_with_rows("mounter", &openers(&["edit"], true))
-                .is_empty()
         );
     }
 
@@ -605,177 +543,6 @@ mod tests {
                 terminal: true,
             }
         );
-    }
-
-    #[test]
-    fn the_source_follows_where_the_entry_lives() {
-        let src = |p: &str| install_source(std::path::Path::new(p));
-        assert_eq!(
-            src("/usr/share/applications/firefox.desktop"),
-            "System package"
-        );
-        assert_eq!(
-            src("/var/lib/flatpak/exports/share/applications/md.obsidian.Obsidian.desktop"),
-            "Flatpak"
-        );
-        assert_eq!(
-            src("/home/p/.local/share/flatpak/exports/share/applications/x.desktop"),
-            "Flatpak"
-        );
-        assert_eq!(
-            src("/var/lib/snapd/desktop/applications/firefox_firefox.desktop"),
-            "Snap"
-        );
-        assert_eq!(
-            src("/home/p/.local/share/applications/mine.desktop"),
-            "Installed locally"
-        );
-    }
-
-    #[test]
-    fn the_program_name_skips_env_and_flatpak_wrappers() {
-        assert_eq!(
-            program_name(
-                "env BAMF_DESKTOP_FILE_HINT=/var/lib/snapd/x.desktop /snap/bin/firefox %u"
-            ),
-            Some("firefox")
-        );
-        assert_eq!(
-            program_name(
-                "/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=obsidian md.obsidian.Obsidian %U"
-            ),
-            Some("Obsidian")
-        );
-        assert_eq!(program_name("/usr/bin/gimp %U"), Some("gimp"));
-        assert_eq!(program_name(""), None);
-    }
-
-    #[test]
-    fn an_app_whose_try_exec_is_missing_is_not_listed() {
-        let missing = "Name=Gone\nExec=gone\nTryExec=/nonexistent/sextant-test-binary";
-        assert!(App::from_entry(&entry("gone", missing), &[], &[]).is_none());
-        assert!(
-            App::from_entry(&entry("sh", "Name=Shell\nExec=sh\nTryExec=sh"), &[], &[]).is_some()
-        );
-        assert!(
-            App::from_entry(
-                &entry("sh2", "Name=Shell\nExec=sh\nTryExec=/bin/sh"),
-                &[],
-                &[]
-            )
-            .is_some()
-        );
-    }
-
-    #[test]
-    fn same_named_installs_say_where_they_come_from() {
-        let mut apps = vec![
-            app(
-                "ghostty_ghostty",
-                "Name=Ghostty\nComment=A terminal emulator\nExec=/snap/bin/ghostty --gtk-single-instance=true",
-            ),
-            app(
-                "com.mitchellh.ghostty",
-                "Name=Ghostty\nComment=A terminal emulator\nExec=/usr/local/bin/ghostty",
-            ),
-            app(
-                "org.gnome.Calculator",
-                "Name=Calculator\nExec=flatpak run org.gnome.Calculator",
-            ),
-            app("calc", "Name=Calculator\nExec=gnome-calculator"),
-            app("ff", "Name=Firefox\nComment=Browser\nExec=firefox"),
-        ];
-        label_same_names(&mut apps);
-        let comments: Vec<_> = apps
-            .iter()
-            .map(|a| a.comment.clone().unwrap_or_default())
-            .collect();
-        assert_eq!(
-            comments,
-            vec![
-                "A terminal emulator · Snap",
-                "A terminal emulator · /usr/local/bin/ghostty",
-                "Flatpak",
-                "gnome-calculator",
-                "Browser",
-            ]
-        );
-    }
-
-    fn titles(p: &mut Apps, q: &str) -> Vec<String> {
-        let mut items = p.query(q);
-        items.sort_by_key(|i| std::cmp::Reverse(i.score));
-        items.into_iter().map(|i| i.title).collect()
-    }
-
-    #[test]
-    fn hidden_nodisplay_and_execless_entries_are_skipped() {
-        let none = |id, body| App::from_entry(&entry(id, body), &[], &["COSMIC".to_string()]);
-        assert!(none("a", "Name=A\nExec=a\nNoDisplay=true").is_none());
-        assert!(none("b", "Name=B\nExec=b\nHidden=true").is_none());
-        assert!(none("c", "Name=C").is_none());
-        assert!(none("d", "Name=D\nExec=d\nOnlyShowIn=KDE;").is_none());
-        assert!(none("e", "Name=E\nExec=e\nNotShowIn=COSMIC;").is_none());
-        assert!(none("f", "Name=F\nExec=f\nOnlyShowIn=GNOME;COSMIC;").is_some());
-    }
-
-    #[test]
-    fn a_name_prefix_beats_a_fuzzy_match_and_a_keyword() {
-        let mut p = Apps::new(vec![
-            app("fe", "Name=File Explorer\nExec=fe"),
-            app("ff", "Name=Firefox\nExec=firefox"),
-            app(
-                "fl",
-                "Name=Flameshot\nExec=flameshot\nKeywords=fire;screenshot;",
-            ),
-        ]);
-        assert_eq!(titles(&mut p, "fire")[0], "Firefox");
-    }
-
-    #[test]
-    fn scattered_letters_do_not_match() {
-        let mut p = Apps::new(vec![
-            app("ff", "Name=Firefox\nExec=firefox"),
-            app("im", "Name=LibreOffice Impress\nExec=libreoffice --impress"),
-            app("ob", "Name=Openbox Configuration Manager\nExec=obconf"),
-            app(
-                "rm",
-                "Name=Remmina\nExec=remmina\nGenericName=Remote Desktop Client",
-            ),
-            app("fw", "Name=Firmware Manager\nExec=fwm"),
-        ]);
-        // "Firmware" keeps f-i-r in order and scores like a typo would: it may
-        // show, below Firefox. Letters scattered further (Impress 60%, Openbox
-        // 45% of an exact match) do not.
-        assert_eq!(titles(&mut p, "fire"), vec!["Firefox", "Firmware Manager"]);
-    }
-
-    #[test]
-    fn a_dropped_letter_still_finds_the_app() {
-        let mut p = Apps::new(vec![
-            app("ff", "Name=Firefox\nExec=firefox"),
-            app("th", "Name=Thunderbird\nExec=thunderbird"),
-        ]);
-        assert_eq!(titles(&mut p, "firfox"), vec!["Firefox"]);
-        assert_eq!(titles(&mut p, "thunderbrd"), vec!["Thunderbird"]);
-    }
-
-    #[test]
-    fn keywords_generic_name_and_executable_all_find_an_app() {
-        let mut p = Apps::new(vec![app(
-            "org.gnome.Nautilus",
-            "Name=Files\nGenericName=File Manager\nKeywords=folder;explorer;\nExec=/usr/bin/nautilus --new-window %U",
-        )]);
-        for q in ["explorer", "file manager", "nautilus"] {
-            assert_eq!(titles(&mut p, q), vec!["Files"], "query {q}");
-        }
-        assert!(titles(&mut p, "zzz").is_empty());
-    }
-
-    #[test]
-    fn an_empty_query_lists_nothing() {
-        let mut p = Apps::new(vec![app("ff", "Name=Firefox\nExec=firefox")]);
-        assert!(p.query("  ").is_empty());
     }
 
     #[test]

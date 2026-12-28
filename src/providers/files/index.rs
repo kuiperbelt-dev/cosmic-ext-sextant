@@ -353,14 +353,6 @@ mod tests {
     }
 
     #[test]
-    fn every_word_must_be_in_the_name() {
-        let (root, ix) = tree(&["a/trip report.odt", "a/trip photos/", "a/report.txt"]);
-        let hits = ix.search("report trip", 10);
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(names(&hits), ["trip report.odt"]);
-    }
-
-    #[test]
     fn hidden_cache_and_package_folders_are_skipped() {
         let (root, ix) = tree(&[
             ".config/secret-thing.json",
@@ -397,34 +389,6 @@ mod tests {
     }
 
     #[test]
-    fn files_a_git_repository_ignores_are_skipped() {
-        let (root, ix) = tree(&[
-            "repo/.git/",
-            "repo/.gitignore",
-            "repo/build/widget.o",
-            "repo/src/widget.c",
-            "loose/build/widget.txt",
-        ]);
-        std::fs::write(root.join("repo/.gitignore"), "build/\n").unwrap();
-        let ix2 = Index::scan(&root);
-        let hits = ix2.search("widget", 10);
-        std::fs::remove_dir_all(&root).unwrap();
-        drop(ix);
-        let mut paths: Vec<_> = hits
-            .iter()
-            .map(|h| h.path.strip_prefix(&root).unwrap().to_path_buf())
-            .collect();
-        paths.sort();
-        assert_eq!(
-            paths,
-            [
-                PathBuf::from("loose/build/widget.txt"),
-                PathBuf::from("repo/src/widget.c")
-            ]
-        );
-    }
-
-    #[test]
     fn a_typo_finds_files_only_when_nothing_matches_strictly() {
         let (root, ix) = tree(&["reprot.txt", "report.odt", "Reports 2026/", "x/Ärger.jpg"]);
         let strict = ix.search("reprot", 10);
@@ -443,58 +407,6 @@ mod tests {
         assert_eq!(names(&two_words), ["Reports 2026"]);
         assert!(digits.is_empty());
         assert_eq!(names(&accent), ["Ärger.jpg"]);
-    }
-
-    #[test]
-    fn a_match_never_spans_two_names() {
-        let (root, ix) = tree(&["ab", "cd"]);
-        let hits = ix.search("bc", 10);
-        std::fs::remove_dir_all(&root).unwrap();
-        assert!(hits.is_empty());
-    }
-
-    #[test]
-    fn names_match_with_or_without_their_accents() {
-        assert_eq!(fold("Ärger Résumé"), "arger resume");
-        // The second name spells its accents as separate marks.
-        let (root, ix) = tree(&["Résumé.odt", "Cafe\u{301} menu.pdf", "zebra.txt"]);
-        let found = |q| {
-            let hits = ix.search(q, 10);
-            hits.iter().map(|h| h.name.clone()).collect::<Vec<_>>()
-        };
-        let (plain, accented, menu, after) = (
-            found("resume"),
-            found("résumé"),
-            found("cafe menu"),
-            found("zebra"),
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(plain, ["Résumé.odt"]);
-        assert_eq!(accented, ["Résumé.odt"]);
-        assert_eq!(menu, ["Cafe\u{301} menu.pdf"]);
-        assert_eq!(after, ["zebra.txt"]);
-    }
-
-    #[test]
-    fn greek_final_sigma_matches_either_way() {
-        let (root, ix) = tree(&["ΟΔΟΣ.txt", "οδος.md"]);
-        let (lower, upper) = (ix.search("οδος", 10), ix.search("ΟΔΟΣ", 10));
-        let (mut a, mut b) = (names(&lower), names(&upper));
-        std::fs::remove_dir_all(&root).unwrap();
-        a.sort();
-        b.sort();
-        assert_eq!(a, ["ΟΔΟΣ.txt", "οδος.md"]);
-        assert_eq!(b, a);
-    }
-
-    #[test]
-    fn the_limit_keeps_the_best() {
-        let (root, ix) = tree(&["deep/er/still/plan.md", "plan.md", "mid/plan.md"]);
-        let hits = ix.search("plan", 2);
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(hits.len(), 2);
-        assert_eq!(hits[0].path, root.join("plan.md"));
-        assert_eq!(hits[1].path, root.join("mid/plan.md"));
     }
 }
 

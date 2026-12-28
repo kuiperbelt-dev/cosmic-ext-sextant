@@ -677,30 +677,6 @@ mod tests {
         assert_eq!(answer_size(10_000), ANSWER_SIZE_MIN);
     }
 
-    /// How many pieces of the hairline ring and the fill between the corner
-    /// blocks cover each pixel of a `width` × `height` panel.
-    fn ring_and_interior_cover(width: u32, height: u32) -> Vec<u32> {
-        let mut count = vec![0; (width * height) as usize];
-        for p in panel_pieces(width, height) {
-            if matches!(p.paint, Paint::Line | Paint::Interior) {
-                for y in p.y..p.y + p.height {
-                    for x in p.x..p.x + p.width {
-                        count[(y * width + x) as usize] += 1;
-                    }
-                }
-            }
-        }
-        count
-    }
-
-    /// Each action as `label: keys`.
-    fn actions(item: &Item, enter: Option<&'static str>) -> Vec<String> {
-        pane_actions(item, enter, Some("Alt+Space"))
-            .into_iter()
-            .map(|a| format!("{}: {}", a.label, a.keys))
-            .collect()
-    }
-
     #[test]
     fn scrolling_keeps_the_target_lines_in_view() {
         let h = [28, 48, 48, 48, 28, 48, 48];

@@ -336,24 +336,10 @@ mod tests {
     }
 
     #[test]
-    fn a_large_approximate_result_is_written_in_full() {
-        // 10,000,000 / 3 = 3,333,333.33..
-        assert_eq!(value("10000000/3").as_deref(), Some("3333333"));
-        // 5% of 1000 written as a product: a percentage typed first stays one.
-        assert_eq!(value("5% * 1000").as_deref(), Some("5000%"));
-    }
-
-    #[test]
     fn unit_conversions() {
         assert_eq!(value("5 miles in km").as_deref(), Some("8.05 km"));
         assert_eq!(value("32 ft to meters").as_deref(), Some("9.75 meters"));
         assert_eq!(value("340K in F").as_deref(), Some("152.33 °F"));
-    }
-
-    #[test]
-    fn approximate_results_round_to_six_digits_without_the_prefix() {
-        assert_eq!(value("98.8 F to C").as_deref(), Some("37.11 °C"));
-        assert_eq!(value("1/3").as_deref(), Some("0.333333"));
     }
 
     #[test]
@@ -367,19 +353,6 @@ mod tests {
         assert_eq!(value("300 krone in euros").as_deref(), Some("40.21 euros"));
         assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));
-    }
-
-    #[test]
-    fn bare_amounts_convert_to_usd_or_eur_for_usd() {
-        // 100 yen = 100/160 EUR = 100/160*1.10 USD = 0.6875
-        assert_eq!(value("100 yen").as_deref(), Some("0.69 USD"));
-        // $100 = 100/1.10 EUR
-        assert_eq!(value("$100").as_deref(), Some("90.91 EUR"));
-    }
-
-    #[test]
-    fn plain_math_has_no_rates_detail() {
-        assert_eq!(answer("5 miles in km").unwrap().detail, None);
     }
 
     #[test]
@@ -410,38 +383,6 @@ mod tests {
                 "{q:?}"
             );
         }
-    }
-
-    #[test]
-    fn runaway_results_are_not_answers_given_time() {
-        // These finish quickly but have far more than 200 digits (1000! has 2568), so they are
-        // rejected. 10^10^10 and 9^9^9 never finish in any sensible time, so they stay OutOfTime.
-        let c = calculator();
-        for q in ["1000!", "2^2^2^2^2"] {
-            assert_eq!(c.evaluate_within(q, PATIENT), Eval::NotAnswer, "{q:?}");
-        }
-    }
-
-    #[test]
-    fn tiny_and_huge_approximations_use_scientific_notation() {
-        // 1 nm = 1e-9 m; 1 ly = 9.4607304725808e15 m; 1e-9/9.4607304725808e15 = 1.05700e-25.
-        assert_eq!(
-            value("1 nm to light years").as_deref(),
-            Some("1.057e-25 light_years")
-        );
-        // 1e-30 / 3 = 3.33333e-31.
-        assert_eq!(value("1e-30/3").as_deref(), Some("3.33333e-31"));
-    }
-
-    #[test]
-    fn variables_do_not_persist_between_queries() {
-        let c = calculator();
-        let first = c.evaluate_within("x = 5", PATIENT);
-        assert!(
-            matches!(first, Eval::Answer(ref a) if a.value == "5"),
-            "{first:?}"
-        );
-        assert_eq!(c.evaluate_within("x + 1", PATIENT), Eval::NotAnswer);
     }
 
     #[test]

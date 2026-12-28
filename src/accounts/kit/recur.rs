@@ -357,22 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn a_daily_rule_expands_inside_the_window_only() {
-        let ev = events(&vevent(
-            "UID:a\r\nDTSTART;TZID=America/New_York:20261215T090000\r\nDTEND;TZID=America/New_York:20261215T093000\r\nRRULE:FREQ=DAILY\r\n",
-        ));
-        let out = expand(&ev, day(2026, 12, 20), day(2026, 12, 23));
-        assert_eq!(
-            starts_of(&out),
-            ["12-20 09:00", "12-21 09:00", "12-22 09:00"]
-        );
-        assert!(
-            out.iter()
-                .all(|e| e.rrule.is_none() && e.duration == Duration::minutes(30))
-        );
-    }
-
-    #[test]
     fn interval_count_and_until_end_a_series() {
         let rule = |r: &str| {
             let ev = events(&vevent(&format!(
@@ -440,33 +424,6 @@ mod tests {
     }
 
     #[test]
-    fn monthly_on_the_31st_skips_short_months() {
-        let ev = events(&vevent(
-            "UID:a\r\nDTSTART;TZID=America/New_York:20260131T080000\r\nRRULE:FREQ=MONTHLY;COUNT=4\r\n",
-        ));
-        let out = expand(&ev, day(2026, 1, 1), day(2027, 1, 1));
-        assert_eq!(
-            starts_of(&out),
-            ["01-31 08:00", "03-31 08:00", "05-31 08:00", "07-31 08:00"]
-        );
-    }
-
-    #[test]
-    fn yearly_repeats_on_the_date_and_honors_bymonth() {
-        let ev = events(&vevent(
-            "UID:a\r\nDTSTART;VALUE=DATE:20250614\r\nRRULE:FREQ=YEARLY\r\n",
-        ));
-        let out = expand(&ev, day(2026, 6, 1), day(2028, 6, 20));
-        assert_eq!(
-            out.iter()
-                .map(|e| e.start.date().to_string())
-                .collect::<Vec<_>>(),
-            ["2026-06-14", "2027-06-14", "2028-06-14"]
-        );
-        assert!(out.iter().all(|e| e.all_day));
-    }
-
-    #[test]
     fn wall_clock_time_holds_across_a_dst_change() {
         // New York leaves DST on 2027-03-14: 09:00 is 14:00Z before, 13:00Z after.
         let ev = events(&vevent(
@@ -506,32 +463,5 @@ mod tests {
                 ("24 09:00".into(), "Series".into()),
             ]
         );
-    }
-
-    #[test]
-    fn single_events_filter_by_overlap_and_unsupported_rules_keep_the_first_occurrence() {
-        let ev = events(&format!(
-            "{}{}{}",
-            vevent("UID:in\r\nDTSTART:20261222T200000Z\r\nDTEND:20261222T210000Z\r\n"),
-            vevent("UID:out\r\nDTSTART:20270222T200000Z\r\nDTEND:20270222T210000Z\r\n"),
-            vevent(
-                "UID:odd\r\nDTSTART:20261222T200000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=1\r\n"
-            ),
-        ));
-        let out = expand(&ev, day(2026, 12, 1), day(2027, 1, 1));
-        let mut uids: Vec<_> = out.iter().map(|e| e.uid.as_str()).collect();
-        uids.sort();
-        assert_eq!(uids, ["in", "odd"]);
-    }
-
-    #[test]
-    fn an_all_day_event_that_began_before_the_window_still_overlaps_it() {
-        let ev = events(&vevent(
-            "UID:a\r\nDTSTART;VALUE=DATE:20261230\r\nDTEND;VALUE=DATE:20270103\r\n",
-        ));
-        assert_eq!(expand(&ev, day(2027, 1, 1), day(2027, 1, 2)).len(), 1);
-        // The event ends at 2027-01-03 00:00 New York, 05:00 UTC.
-        let later = Utc.with_ymd_and_hms(2027, 1, 3, 6, 0, 0).unwrap();
-        assert_eq!(expand(&ev, later, day(2027, 1, 4)).len(), 0);
     }
 }

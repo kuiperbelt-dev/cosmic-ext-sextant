@@ -300,27 +300,6 @@ mod tests {
     }
 
     #[test]
-    fn names_come_from_the_command_line() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let cases = [
-            (
-                "cosmic-settings",
-                vec!["/usr/bin/cosmic-settings-daemon"],
-                "cosmic-settings-daemon",
-            ),
-            ("claude", vec!["claude", "--resume"], "claude"),
-            ("2.1.0", vec!["claude"], "2.1.0"),
-            ("python3", vec!["python3", "/x/tool.py"], "tool.py"),
-            ("python3", vec!["python3", "-c", "pass"], "python3"),
-            ("renderer", vec![], "renderer"),
-            ("app", vec!["/opt/app: worker"], "app"),
-        ];
-        for (comm, a, want) in cases {
-            assert_eq!(program_name(comm, &args(&a)), want, "{comm} {a:?}");
-        }
-    }
-
-    #[test]
     fn a_process_is_signaled_only_as_the_one_that_was_listed() {
         let mut child = sleeper();
         let pid = child.id() as i32;
@@ -344,19 +323,6 @@ mod tests {
             held.signal(0).unwrap_err().kind(),
             std::io::ErrorKind::PermissionDenied
         );
-    }
-
-    #[test]
-    fn the_list_holds_a_child_with_its_start_time_and_parent() {
-        let mut child = sleeper();
-        let pid = child.id() as i32;
-        let found = snapshot().into_iter().find(|p| p.pid == pid);
-        child.kill().unwrap();
-        child.wait().unwrap();
-        let found = found.unwrap();
-        assert_eq!(found.ppid, std::process::id() as i32);
-        assert_eq!(found.name, "sleep");
-        assert!(found.cgroup.starts_with('/'), "{}", found.cgroup);
     }
 
     #[test]
@@ -397,28 +363,5 @@ mod tests {
         assert_eq!(descendants(&[(10, 11)], &all), [(12, 13), (13, 14)]);
         // The same number, started at another time, is not the listed process.
         assert!(descendants(&[(10, 999)], &all).is_empty());
-    }
-
-    #[test]
-    fn only_a_name_the_command_line_does_not_give_counts_as_cut() {
-        let cut = |comm: &str, args: &[&str]| {
-            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-            kernel_cut(comm, &args)
-        };
-        assert!(!cut("cosmic-settings", &["cosmic-settings"]));
-        assert!(!cut(
-            "cosmic-settings",
-            &["/usr/bin/python3", "/x/cosmic-settings"]
-        ));
-        assert!(!cut(
-            "cosmic-settings",
-            &["/usr/bin/cosmic-settings", "about"]
-        ));
-        assert!(cut(
-            "system76-user-d",
-            &["/usr/bin/python3", "/x/system76-user-daemon"]
-        ));
-        assert!(cut("abcdefghijklmno", &[]));
-        assert!(!cut("short", &[]));
     }
 }

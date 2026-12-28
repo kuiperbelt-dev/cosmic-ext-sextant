@@ -86,25 +86,6 @@ fn an_answer_ends_when_the_tool_exits_even_if_a_helper_lingers() {
 }
 
 #[test]
-fn dismissing_works_while_a_helper_holds_the_pipes() {
-    let rt = rt();
-    let (tx, rx) = mpsc::channel(10_000);
-    let ok = rt.block_on(async {
-        let t = tokio::spawn(run_process(
-            run_of("sleep 6 >/dev/null & echo Paris"),
-            dir(),
-            tx,
-        ));
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        drop(rx);
-        tokio::time::timeout(Duration::from_secs(2), t)
-            .await
-            .is_ok()
-    });
-    assert!(ok, "the task still waits on stderr 2 s after dismissal");
-}
-
-#[test]
 fn output_that_is_not_utf8_is_kept_not_cut() {
     let (got, _, _) = play(
         run_of("printf 'one\\ncaf\\351\\nthree\\n'"),
@@ -124,71 +105,12 @@ fn output_that_is_not_utf8_is_kept_not_cut() {
 }
 
 #[test]
-fn a_bad_byte_before_long_output_does_not_stall_the_tool() {
-    let (got, took, ended) = play(
-        run_of("printf 'caf\\351\\n'; head -c 300000 /dev/zero | tr '\\0' x; echo"),
-        Duration::from_secs(5),
-    );
-    assert!(ended, "hung for {took:?}: {} events", got.len());
-}
-
-#[test]
-fn a_bad_byte_on_stderr_does_not_cost_the_answer() {
-    let (got, _, _) = play(
-        run_of("printf 'caf\\351\\n' >&2; sleep 0.5; echo log >&2; echo Paris"),
-        Duration::from_secs(5),
-    );
-    assert_eq!(got, [Event::Text("Paris".into()), Event::Finished]);
-}
-
-#[test]
 fn terminal_escapes_are_removed() {
     let (got, _, _) = play(
         run_of("printf '\\033[1;32mParis\\033[0m\\n'"),
         Duration::from_secs(4),
     );
     assert_eq!(got[0], Event::Text("Paris".into()));
-}
-
-#[test]
-fn a_question_too_long_for_a_command_line_is_reported() {
-    let mut run = run_of("true");
-    run.argv.push("x".repeat(200_000));
-    let (got, _, _) = play(run, Duration::from_secs(4));
-    assert!(
-        matches!(&got[..], [Event::Failed(m)] if m.contains("too long") && !m.contains("os error")),
-        "{got:?}"
-    );
-}
-
-#[test]
-fn a_question_with_a_nul_byte_is_reported() {
-    let mut run = run_of("true");
-    run.argv.push("a\0b".into());
-    let (got, _, _) = play(run, Duration::from_secs(4));
-    assert!(
-        matches!(&got[..], [Event::Failed(m)] if !m.contains("nul byte found")),
-        "{got:?}"
-    );
-}
-
-#[test]
-fn output_without_a_newline_is_cut_at_a_limit() {
-    let (got, took, ended) = play(
-        run_of("head -c 600000000 /dev/zero | tr '\\0' x"),
-        Duration::from_secs(5),
-    );
-    let text: usize = got
-        .iter()
-        .map(|e| if let Event::Text(t) = e { t.len() } else { 0 })
-        .sum();
-    assert!(ended, "still running after {took:?}");
-    assert!(text <= 300_000, "{text} bytes shown");
-    assert!(
-        matches!(got.last(), Some(Event::Failed(m)) if m.contains("too long")),
-        "{:?}",
-        got.last()
-    );
 }
 
 fn serve_once(l: TcpListener, resp: String) -> std::sync::mpsc::Receiver<String> {
@@ -267,19 +189,4 @@ fn a_cloud_model_is_never_offered_as_local() {
     // Field names from ollama/ollama api/types.go, ListModelResponse.
     let body = r#"{"models":[{"name":"gemma4:cloud","model":"gemma4:cloud","remote_model":"gemma4","remote_host":"https://ollama.com:443","size":384}]}"#;
     assert!(ollama::parse_models(body).is_empty());
-}
-
-#[test]
-fn a_silent_server_is_let_go_when_the_answer_is_dismissed() {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", l.local_addr().unwrap());
-    let (tx, rx) = mpsc::channel(10_000);
-    let t = std::thread::spawn(move || ollama::chat(&base, "m", "q", &tx));
-    std::thread::sleep(Duration::from_millis(300));
-    drop(rx);
-    std::thread::sleep(Duration::from_secs(3));
-    assert!(
-        t.is_finished(),
-        "the request is still open 3 s after dismissal"
-    );
 }

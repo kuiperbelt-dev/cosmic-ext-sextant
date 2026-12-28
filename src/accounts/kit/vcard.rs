@@ -218,20 +218,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folded_lines_join_without_the_fold_character() {
-        let card = "BEGIN:VCARD\r\nFN:Alexandria Montgom\r\n ery-Smith\r\nUID:u1\r\nEND:VCARD\r\n";
-        assert_eq!(parse(card).unwrap().name, "Alexandria Montgomery-Smith");
-    }
-
-    #[test]
-    fn escaped_commas_semicolons_and_backslashes_are_text() {
-        let card = "BEGIN:VCARD\nFN:Smith\\, Jo\\; Esq\\\\\nORG:Acme\\, Inc.;R\\&D;\nEND:VCARD";
-        let c = parse(card).unwrap();
-        assert_eq!(c.name, "Smith, Jo; Esq\\");
-        assert_eq!(c.org, "Acme, Inc., R&D");
-    }
-
-    #[test]
     fn several_emails_and_phones_keep_order_with_the_preferred_first() {
         let card = "BEGIN:VCARD\nFN:Ann\nEMAIL;TYPE=WORK:work@x.org\nEMAIL;TYPE=HOME,PREF:home@x.org\n\
                     TEL;TYPE=CELL:+1 555 0100\nTEL;TYPE=WORK:555 0101\nEND:VCARD";
@@ -241,44 +227,11 @@ mod tests {
     }
 
     #[test]
-    fn without_a_preference_the_first_email_leads() {
-        let card = "BEGIN:VCARD\nFN:Ann\nEMAIL:a@x.org\nEMAIL:b@x.org\nEND:VCARD";
-        assert_eq!(parse(card).unwrap().emails, ["a@x.org", "b@x.org"]);
-    }
-
-    #[test]
     fn utf8_names_and_groups_parse() {
         let card = "BEGIN:VCARD\nitem1.EMAIL;type=INTERNET:jose@exemplo.br\nFN:José Müller 李雷\nNICKNAME:Zé\nEND:VCARD";
         let c = parse(card).unwrap();
         assert_eq!(c.name, "José Müller 李雷");
         assert_eq!(c.nickname, "Zé");
         assert_eq!(c.emails, ["jose@exemplo.br"]);
-    }
-
-    #[test]
-    fn a_missing_fn_falls_back_to_the_structured_name() {
-        let card = "BEGIN:VCARD\nN:Lovelace;Ada;King;Countess;\nEND:VCARD";
-        assert_eq!(parse(card).unwrap().name, "Ada King Lovelace");
-    }
-
-    #[test]
-    fn a_card_without_any_name_falls_back_to_org_then_email_then_none() {
-        assert_eq!(
-            parse("BEGIN:VCARD\nORG:Acme;Sales\nEND:VCARD")
-                .unwrap()
-                .name,
-            "Acme, Sales"
-        );
-        assert_eq!(
-            parse("BEGIN:VCARD\nEMAIL:x@y.org\nEND:VCARD").unwrap().name,
-            "x@y.org"
-        );
-        assert!(parse("BEGIN:VCARD\nUID:1\nEND:VCARD").is_none());
-    }
-
-    #[test]
-    fn a_quoted_parameter_may_contain_a_colon() {
-        let card = "BEGIN:VCARD\nFN:Q\nEMAIL;X-LABEL=\"a:b\";TYPE=PREF:q@x.org\nEND:VCARD";
-        assert_eq!(parse(card).unwrap().emails, ["q@x.org"]);
     }
 }

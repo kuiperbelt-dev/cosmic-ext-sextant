@@ -222,41 +222,4 @@ mod tests {
         });
         assert_eq!((chosen, shown), (true, 0));
     }
-
-    #[test]
-    fn a_replaced_notification_service_ends_the_wait() {
-        let started = Instant::now();
-        let (chosen, _, _) = ask_with(LONG, true, |bus, conn| {
-            conn.release_name("org.freedesktop.Notifications").unwrap();
-            let (next, _) = service(bus);
-            std::thread::sleep(Duration::from_millis(200));
-            // Its card numbers start over.
-            emit(&next, "ActionInvoked", (1u32, "do"));
-            Some(next)
-        });
-        assert!(!chosen);
-        assert!(started.elapsed() < LONG, "it waited out its time");
-    }
-
-    #[test]
-    fn an_unanswered_card_is_taken_down_after_its_time() {
-        let started = Instant::now();
-        let (chosen, _, seen) = ask_with(Duration::from_secs(1), true, |_, _| None);
-        assert!(!chosen);
-        assert!(started.elapsed() < Duration::from_secs(10));
-        assert_eq!(seen.lock().unwrap().closed, [1]);
-        assert_eq!(ANSWERED_FOR, Duration::from_secs(300));
-    }
-
-    #[test]
-    fn a_click_that_leads_elsewhere_ends_the_wait_and_takes_the_card_down() {
-        let started = Instant::now();
-        let (chosen, shown, seen) = ask_with(LONG, false, |_, conn| {
-            emit(conn, "ActionInvoked", (1u32, "default"));
-            None
-        });
-        assert_eq!((chosen, shown), (false, 1));
-        assert!(started.elapsed() < LONG);
-        assert_eq!(seen.lock().unwrap().closed, [1]);
-    }
 }

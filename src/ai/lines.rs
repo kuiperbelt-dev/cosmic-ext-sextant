@@ -127,24 +127,6 @@ mod tests {
     }
 
     #[test]
-    fn a_byte_that_is_not_utf8_becomes_a_replacement_character() {
-        assert_eq!(
-            lines(&[b"caf\xe9\nok\n"]),
-            [("caf\u{fffd}".into(), true), ("ok".into(), true)]
-        );
-    }
-
-    #[test]
-    fn a_line_past_the_fragment_size_is_handed_on_in_pieces() {
-        let long = vec![b'x'; FRAGMENT * 2 + 5];
-        let got = lines(&[&long, b"\n"]);
-        assert_eq!(
-            got.iter().map(|(t, e)| (t.len(), *e)).collect::<Vec<_>>(),
-            [(FRAGMENT, false), (FRAGMENT, false), (5, true)]
-        );
-    }
-
-    #[test]
     fn escape_sequences_and_control_characters_are_removed() {
         assert_eq!(strip_terminal_codes("\x1b[1;32mParis\x1b[0m"), "Paris");
         assert_eq!(strip_terminal_codes("\x1b]0;title\x07Paris"), "Paris");

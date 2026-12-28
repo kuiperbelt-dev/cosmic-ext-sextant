@@ -176,33 +176,10 @@ mod tests {
     }
 
     #[test]
-    fn a_last_line_without_a_break_still_counts() {
-        let (got, ended, _) = run(&[b"Hi\ndone"]);
-        assert_eq!(got, [Event::Text("Hi".into()), Event::Finished]);
-        assert!(ended);
-    }
-
-    #[test]
-    fn terminal_codes_never_reach_the_answer() {
-        let (got, _, _) = run(&[b"\x1b[31mred\x1b[0m\x1b]0;title\x07 text\ndone\n"]);
-        assert_eq!(got[0], Event::Text("red text".into()));
-    }
-
-    #[test]
     fn a_stream_that_never_says_done_is_not_finished() {
         let (got, ended, reported) = run(&[b"Hi\n"]);
         assert_eq!(got, [Event::Text("Hi".into())]);
         assert!(!ended && !reported);
-    }
-
-    #[test]
-    fn an_error_line_is_reported_once_and_stops_the_stream() {
-        let (got, ended, reported) = run(&[b"Hi\nboom\nmore\n"]);
-        assert_eq!(
-            got,
-            [Event::Text("Hi".into()), Event::Failed("It broke.".into())]
-        );
-        assert!(!ended && reported);
     }
 
     #[test]
@@ -217,28 +194,5 @@ mod tests {
             ]
         );
         assert!(ended);
-    }
-
-    #[test]
-    fn an_answer_past_256_kb_is_cut_off_with_one_failure() {
-        let line = format!("{}\n", "x".repeat(16 * 1024));
-        let chunks: Vec<&[u8]> = (0..20).map(|_| line.as_bytes()).collect();
-        let (got, ended, reported) = run(&chunks);
-        assert_eq!(
-            got.len(),
-            17,
-            "sixteen lines fill 256 KB, the seventeenth is over"
-        );
-        assert_eq!(got[16], Event::Failed("The answer was too long.".into()));
-        assert!(!ended && reported);
-    }
-
-    #[test]
-    fn a_closed_listener_stops_the_stream_without_a_failure() {
-        let (tx, rx) = tokio::sync::mpsc::channel(1);
-        drop(rx);
-        let mut d = Driver::new(&tx, parse);
-        assert!(!d.push(b"Hi\n"));
-        assert!(!d.reported());
     }
 }

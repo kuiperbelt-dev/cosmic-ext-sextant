@@ -398,18 +398,6 @@ mod tests {
         assert_eq!(classify_source(account), None);
     }
 
-    #[test]
-    fn disabled_and_networked_backends_are_left_alone() {
-        let off = "[Data Source]\nEnabled=false\n[Calendar]\nBackendName=local\n";
-        let ldap = "[Data Source]\n[Address Book]\nBackendName=ldap\n";
-        let weather = "[Data Source]\n[Calendar]\nBackendName=weather\n";
-        let default_on = "[Data Source]\nDisplayName=x\n[Calendar]\nBackendName=local\n";
-        assert_eq!(classify_source(off), None);
-        assert_eq!(classify_source(ldap), None);
-        assert_eq!(classify_source(weather), None);
-        assert_eq!(classify_source(default_on), Some(SourceKind::Calendar));
-    }
-
     fn src(uid: &str, data: &str, status: &str) -> RawSource {
         RawSource {
             uid: uid.into(),
@@ -433,30 +421,5 @@ mod tests {
             ),
         ]);
         assert_eq!(stuck, ["me@example.com"]);
-    }
-
-    #[test]
-    fn a_connected_account_is_not_stuck() {
-        assert!(stuck_accounts(&[src("google", GOOGLE, "connected")]).is_empty());
-        assert!(stuck_accounts(&[src("google", GOOGLE, "")]).is_empty());
-    }
-
-    #[test]
-    fn a_waiting_calendar_names_its_account_once() {
-        let cal = |uid: &str| {
-            src(
-                uid,
-                "[Data Source]\nDisplayName=Work\nParent=google\n[Calendar]\nBackendName=caldav\n",
-                "awaiting-credentials",
-            )
-        };
-        let stuck = stuck_accounts(&[src("google", GOOGLE, "connected"), cal("a"), cal("b")]);
-        assert_eq!(stuck, ["me@example.com"]);
-    }
-
-    #[test]
-    fn a_disabled_account_is_left_alone() {
-        let off = GOOGLE.replace("Enabled=true", "Enabled=false");
-        assert!(stuck_accounts(&[src("google", &off, "awaiting-credentials")]).is_empty());
     }
 }

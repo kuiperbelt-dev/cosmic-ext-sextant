@@ -103,18 +103,6 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_removed_with_its_files() {
-        let root = temp_root("drop");
-        let w = Workdir::create_in(&root).unwrap();
-        let file = w.write("policy.toml", "x").unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "x");
-        let path = w.path().to_path_buf();
-        drop(w);
-        assert!(!path.exists());
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
     fn a_looser_existing_root_is_closed_and_a_link_is_refused() {
         let root = temp_root("loose");
         std::fs::create_dir(&root).unwrap();

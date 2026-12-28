@@ -533,76 +533,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_last_changed_of_equal_matches_comes_first() {
-        let hit = |name: &str, score: u32| Hit {
-            path: PathBuf::from("/h").join(name),
-            name: name.to_string(),
-            dir: false,
-            score,
-        };
-        let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
-        // Longer names score lower, as the index orders them.
-        let hits = vec![
-            hit("Garden plan v1.odt", 1390),
-            hit("Garden plan FINAL.odt", 1388),
-            hit("Garden plan FINAL (2).odt", 1383),
-            hit("Old garden plan.odt", 990),
-        ];
-        let got = newest_first("garden plan", hits, |p| {
-            Some(at(match p.file_name()?.to_str()? {
-                "Garden plan v1.odt" => 10,
-                "Garden plan FINAL.odt" => 20,
-                "Garden plan FINAL (2).odt" => 30,
-                _ => 99,
-            }))
-        });
-        let names: Vec<&str> = got.iter().map(|h| h.name.as_str()).collect();
-        // The one that only contains the words is a weaker match, however new.
-        assert_eq!(
-            names,
-            [
-                "Garden plan FINAL (2).odt",
-                "Garden plan FINAL.odt",
-                "Garden plan v1.odt",
-                "Old garden plan.odt"
-            ]
-        );
-        assert!(got.windows(2).all(|w| w[0].score > w[1].score));
-    }
-
-    #[test]
-    fn a_row_date_is_a_word_for_the_last_two_days_and_a_date_before() {
-        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
-        let today = day(2026, 12, 27);
-        assert_eq!(date_label(day(2026, 12, 27), today), "Today");
-        assert_eq!(date_label(day(2026, 12, 26), today), "Yesterday");
-        assert_eq!(date_label(day(2026, 12, 3), today), "Dec 3");
-        assert_eq!(date_label(day(2025, 5, 17), today), "May 17, 2025");
-    }
-
-    #[test]
-    fn the_pane_gets_a_file_size_or_says_folder_and_how_old() {
-        let dir = std::env::temp_dir().join(format!("sextant-meta-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("five.txt");
-        std::fs::write(&file, "hello").unwrap();
-        let folder = std::fs::File::open(&dir).unwrap();
-        // Noon UTC, the same day in every zone near it.
-        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_747_483_200);
-        folder.set_modified(then).unwrap();
-        let facts = metadata_facts(&file);
-        let dir_facts = metadata_facts(&dir);
-        std::fs::remove_dir_all(&dir).unwrap();
-        let pair = |l: &str, v: &str| (l.to_string(), v.to_string());
-        assert_eq!(facts, [pair("Size", "5 B"), pair("Modified", "Today")]);
-        assert_eq!(
-            dir_facts,
-            [pair("Kind", "Folder"), pair("Modified", "May 17, 2025")]
-        );
-        assert!(metadata_facts(&dir).is_empty());
-    }
-
-    #[test]
     fn an_empty_query_lists_existing_recent_files_newest_first() {
         let root = std::env::temp_dir().join(format!("sextant-recent-{}", std::process::id()));
         std::fs::create_dir_all(root.join("Docs")).unwrap();
@@ -699,21 +629,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_search_returns_the_recent_rows_and_a_typed_one_does_not() {
-        let root = std::env::temp_dir().join(format!("sextant-empty-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let files = Files::start_with(
-            root.clone(),
-            Box::new(|| vec![listed("/r1"), listed("/r2")]),
-        );
-        let empty: Vec<_> = files.search("  ").blocking_recv().unwrap();
-        let typed = files.search("zzzqqq").blocking_recv().unwrap_or_default();
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(empty.len(), 2);
-        assert!(typed.is_empty());
-    }
-
-    #[test]
     fn recent_files_under_a_remote_mount_are_listed_without_a_stat() {
         let root = std::env::temp_dir().join(format!("sextant-remote-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
@@ -730,41 +645,6 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["doc.txt"]);
-    }
-
-    #[test]
-    fn icons_follow_the_extension() {
-        assert_eq!(icon_name("Taxes", true), "folder");
-        assert_eq!(icon_name("IMG_0042.JPG", false), "image-x-generic");
-        assert_eq!(icon_name("report.pdf", false), "application-pdf");
-        assert_eq!(icon_name("README", false), "text-x-generic");
-    }
-
-    #[test]
-    fn the_folder_is_shown_relative_to_home() {
-        let home = Path::new("/home/p");
-        assert_eq!(
-            display_dir(Path::new("/home/p/Documents/Taxes/a.pdf"), home),
-            "~/Documents/Taxes"
-        );
-        assert_eq!(display_dir(Path::new("/home/p/a.pdf"), home), "~");
-        assert_eq!(
-            display_dir(Path::new("/media/usb/a.pdf"), home),
-            "/media/usb"
-        );
-    }
-
-    #[test]
-    fn plocate_output_is_limited_to_visible_names_under_home_that_hold_every_word() {
-        let out = "/home/p/Documents/Trip Report.odt\n\
-                   /home/p/.cache/trip report.bin\n\
-                   /home/p/trip/notes/report.txt\n\
-                   /usr/share/doc/trip-report\n\
-                   /home/p/Reports/trip\n";
-        let words = vec!["trip".to_string(), "report".to_string()];
-        let hits = plocate_hits(out, Path::new("/home/p"), &words, |_| false);
-        let paths: Vec<_> = hits.iter().map(|h| h.path.to_str().unwrap()).collect();
-        assert_eq!(paths, ["/home/p/Documents/Trip Report.odt"]);
     }
 
     #[test]

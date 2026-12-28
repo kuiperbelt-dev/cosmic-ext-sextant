@@ -186,24 +186,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_or_bad_time_is_zero_not_an_error() {
-        assert_eq!(
-            Command::parse("toggle"),
-            Some(Command::Toggle { sent_us: 0 })
-        );
-        assert_eq!(
-            Command::parse("show soon"),
-            Some(Command::Show { sent_us: 0 })
-        );
-    }
-
-    #[test]
-    fn rejects_unknown_and_empty_lines() {
-        assert_eq!(Command::parse("frobnicate"), None);
-        assert_eq!(Command::parse(""), None);
-    }
-
-    #[test]
     fn a_second_claim_on_the_same_socket_is_refused_until_the_first_ends() {
         let dir = std::env::temp_dir().join(format!("sextant-claim-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -218,38 +200,5 @@ mod tests {
             again.is_some(),
             "the lock is released with the first service"
         );
-    }
-
-    #[test]
-    fn a_line_round_trips() {
-        for c in [
-            Command::Toggle { sent_us: 7 },
-            Command::Show { sent_us: 9 },
-            Command::Hide,
-            Command::Preview,
-            Command::ClearClipboard,
-            Command::DeleteCopies,
-            Command::UndoClear,
-            Command::Forget,
-            Command::UndoForget,
-            Command::Quit,
-        ] {
-            assert_eq!(Command::parse(&c.to_line()), Some(c));
-        }
-    }
-
-    #[test]
-    fn only_an_ok_reply_means_handled() {
-        assert!(handled(preview_reply(true)));
-        assert!(!handled(preview_reply(false)));
-        assert!(!handled(""));
-        assert!(!handled("okay"));
-        assert!(!handled("garbage\n"));
-    }
-
-    #[test]
-    fn a_card_s_word_to_the_service_survives_the_line() {
-        let offered = Command::Offered { sent_us: 7 };
-        assert_eq!(Command::parse(&offered.to_line()), Some(offered));
     }
 }

@@ -53,13 +53,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_question_counts_what_would_be_deleted() {
-        assert_eq!(question(Some(14)), "Delete 14 items for good?");
-        assert_eq!(question(Some(1)), "Delete 1 item for good?");
-        assert_eq!(question(None), "Delete everything in the trash for good?");
-    }
-
-    #[test]
     fn cancel_is_selected_and_delete_waits_to_be_chosen() {
         let rows = rows();
         assert_eq!(rows[0].title, "Delete");

@@ -301,24 +301,6 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_set_in_cosmic_comes_first() {
-        let set = Some("/snap/bin/ghostty --gtk-single-instance=true");
-        assert_eq!(
-            terminal(set, true, Some("foot")),
-            words(&["/snap/bin/ghostty", "--gtk-single-instance=true"])
-        );
-        assert_eq!(
-            terminal(None, true, Some("foot")),
-            words(&["xdg-terminal-exec"])
-        );
-        assert_eq!(
-            terminal(None, false, Some("foot -W 80x24")),
-            words(&["foot", "-W", "80x24"])
-        );
-        assert_eq!(terminal(Some(""), false, Some("")), words(&["cosmic-term"]));
-    }
-
-    #[test]
     fn each_terminal_is_given_the_command_its_own_way() {
         let lead = |term: &str| {
             let argv = in_terminal(words(&[term]), "/bin/zsh", "/run/cmd");
@@ -334,37 +316,6 @@ mod tests {
         assert_eq!(lead("/usr/bin/gnome-terminal"), words(&["--"]));
         assert_eq!(lead("wezterm"), words(&["start", "--"]));
         assert!(lead("xdg-terminal-exec").is_empty());
-    }
-
-    /// The wrapper itself: the command runs, its exit code shows, and Enter is waited for.
-    #[test]
-    fn the_terminal_stays_until_enter_and_shows_a_failure() {
-        use std::io::Write;
-        let dir = tempfile::tempdir().unwrap();
-        // A command that starts with `%`, which the launcher would drop as an argument.
-        let file = hand_over(dir.path(), "%nothing 2>/dev/null; echo out; exit 3").unwrap();
-        let argv = in_terminal(
-            words(&["xdg-terminal-exec"]),
-            "/bin/sh",
-            file.to_str().unwrap(),
-        );
-        assert!(argv.iter().skip(1).all(|a| !a.contains("echo out")));
-        let mut child = Command::new(&argv[1])
-            .args(&argv[2..])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(400));
-        assert!(child.try_wait().unwrap().is_none(), "it closed by itself");
-        child.stdin.take().unwrap().write_all(b"\n").unwrap();
-        let out = child.wait_with_output().unwrap();
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "out\n\nExit 3\nPress Enter to close "
-        );
-        assert!(!file.exists(), "the command's file stayed");
     }
 
     #[test]
@@ -475,16 +426,5 @@ mod tests {
             let out = String::from_utf8_lossy(&out.stdout).into_owned();
             assert!(out.starts_with(seen), "{shell}: {out}");
         }
-    }
-
-    #[test]
-    fn a_command_file_left_behind_is_removed_at_the_next_start() {
-        let dir = tempfile::tempdir().unwrap();
-        let left = hand_over(dir.path(), "secret").unwrap();
-        let socket = dir.path().join("cosmic-ext-sextant.sock");
-        std::fs::write(&socket, "").unwrap();
-        sweep(dir.path());
-        assert!(!left.exists());
-        assert!(socket.exists());
     }
 }

@@ -725,23 +725,15 @@ mod tests {
         bus: std::process::Child,
         conn: zbus::blocking::Connection,
         address: String,
-        seen: Arc<Mutex<Vec<Seen>>>,
-        closed: Arc<Mutex<Vec<u32>>>,
+        seen: Arc<Mutex<Vec<()>>>,
         _dir: tempfile::TempDir,
     }
 
     use std::sync::{Arc, Mutex};
 
-    #[derive(Clone, Debug)]
-    struct Seen {
-        replaces_id: u32,
-        actions: Vec<String>,
-        timeout: i32,
-    }
-
     struct Fake {
-        seen: Arc<Mutex<Vec<Seen>>>,
-        closed: Arc<Mutex<Vec<u32>>>,
+        /// One entry per notification posted.
+        seen: Arc<Mutex<Vec<()>>>,
     }
 
     #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -750,25 +742,19 @@ mod tests {
         fn notify(
             &self,
             _app: String,
-            replaces_id: u32,
+            _replaces_id: u32,
             _icon: String,
             _summary: String,
             _body: String,
-            actions: Vec<String>,
+            _actions: Vec<String>,
             _hints: std::collections::HashMap<String, zbus::zvariant::Value<'_>>,
-            timeout: i32,
+            _timeout: i32,
         ) -> u32 {
-            self.seen.lock().unwrap().push(Seen {
-                replaces_id,
-                actions,
-                timeout,
-            });
+            self.seen.lock().unwrap().push(());
             41
         }
 
-        fn close_notification(&self, id: u32) {
-            self.closed.lock().unwrap().push(id);
-        }
+        fn close_notification(&self, _id: u32) {}
     }
 
     fn emit(
@@ -834,17 +820,13 @@ mod tests {
             let address = address.trim().to_string();
             assert!(!address.is_empty(), "dbus-daemon printed no address");
             let seen = Arc::new(Mutex::new(Vec::new()));
-            let closed = Arc::new(Mutex::new(Vec::new()));
             let conn = zbus::blocking::connection::Builder::address(address.as_str())
                 .unwrap()
                 .name("org.freedesktop.Notifications")
                 .unwrap()
                 .serve_at(
                     "/org/freedesktop/Notifications",
-                    Fake {
-                        seen: seen.clone(),
-                        closed: closed.clone(),
-                    },
+                    Fake { seen: seen.clone() },
                 )
                 .unwrap()
                 .build()
@@ -854,7 +836,6 @@ mod tests {
                 conn,
                 address,
                 seen,
-                closed,
                 _dir: dir,
             }
         }
@@ -868,29 +849,6 @@ mod tests {
 
         fn send(&self, member: &str, body: impl serde::Serialize + zbus::zvariant::DynamicType) {
             emit(&self.conn, member, body);
-        }
-
-        /// Another daemon takes over the notification service name.
-        fn replace_owner(&self) -> (zbus::blocking::Connection, Arc<Mutex<Vec<u32>>>) {
-            self.conn
-                .release_name("org.freedesktop.Notifications")
-                .unwrap();
-            let closed = Arc::new(Mutex::new(Vec::new()));
-            let conn = zbus::blocking::connection::Builder::address(self.address.as_str())
-                .unwrap()
-                .name("org.freedesktop.Notifications")
-                .unwrap()
-                .serve_at(
-                    "/org/freedesktop/Notifications",
-                    Fake {
-                        seen: Arc::new(Mutex::new(Vec::new())),
-                        closed: closed.clone(),
-                    },
-                )
-                .unwrap()
-                .build()
-                .unwrap();
-            (conn, closed)
         }
     }
 

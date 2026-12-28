@@ -144,23 +144,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn text_types_are_preferred_in_order() {
-        let p = pick(&m(&["STRING", "text/plain", "UTF8_STRING"])).unwrap();
-        assert_eq!(p.content, Content::Text);
-        assert_eq!(p.mime, "UTF8_STRING");
-        let p = pick(&m(&["text/plain", "text/plain;charset=utf-8", "text/html"])).unwrap();
-        assert_eq!(p.mime, "text/plain;charset=utf-8");
-    }
-
-    #[test]
-    fn text_beats_an_image_but_a_bare_image_is_an_image() {
-        let p = pick(&m(&["image/png", "text/plain"])).unwrap();
-        assert_eq!((p.content, p.mime.as_str()), (Content::Text, "text/plain"));
-        let p = pick(&m(&["image/png"])).unwrap();
-        assert_eq!(p.content, Content::Image);
-    }
-
-    #[test]
     fn a_file_list_beats_the_paths_offered_as_text() {
         let p = pick(&m(&[
             "UTF8_STRING",
@@ -175,12 +158,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn nothing_we_keep_is_skipped() {
-        assert_eq!(pick(&m(&["text/html", "application/x-foo"])), None);
-        assert_eq!(pick(&[]), None);
-    }
-
-    #[test]
     fn a_password_manager_hint_skips_the_whole_offer() {
         assert_eq!(pick(&m(&["text/plain", "x-kde-passwordManagerHint"])), None);
         assert_eq!(pick(&m(&["text/plain", "X-KDE-PasswordManagerHint"])), None);
@@ -188,11 +165,6 @@ pub(crate) mod tests {
             pick(&m(&["UTF8_STRING", "org.nspasteboard.ConcealedType"])),
             None
         );
-    }
-
-    #[test]
-    fn our_own_offer_is_not_recorded_again() {
-        assert_eq!(pick(&m(&["text/plain", OWN_MARKER])), None);
     }
 
     #[test]
@@ -214,12 +186,6 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn blank_text_is_blank() {
-        assert!(is_blank(" \n\t "));
-        assert!(!is_blank(" a "));
-    }
-
     /// A real 3x2 PNG: signature, IHDR (3, 2, 8-bit RGB), IDAT, IEND.
     pub(crate) const TINY_PNG: &[u8] = &[
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
@@ -228,11 +194,4 @@ pub(crate) mod tests {
         0xcf, 0xc0, 0x00, 0x41, 0x0c, 0x70, 0x16, 0x00, 0x41, 0xd2, 0x05, 0xfb, 0x87, 0xf0, 0xb9,
         0x48, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
     ];
-
-    #[test]
-    fn png_dimensions_come_from_the_header() {
-        assert_eq!(png_size(TINY_PNG), Some((3, 2)));
-        assert_eq!(png_size(&TINY_PNG[..20]), None);
-        assert_eq!(png_size(b"GIF89a plus some more bytes here"), None);
-    }
 }

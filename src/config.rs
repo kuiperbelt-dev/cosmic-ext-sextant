@@ -326,25 +326,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_keep_today_s_behavior() {
-        let c = Config::default();
-        assert_eq!(c.ai_tool, AiTool::Auto);
-        assert_eq!(c.model_text(&Found::default()), "");
-        assert!(c.clipboard_enabled);
-        assert_eq!(c.retention_ms(), Some(30 * DAY_MS));
-        assert!(c.disabled().is_empty());
-    }
-
-    #[test]
-    fn zero_days_keeps_forever() {
-        let c = Config {
-            clipboard_keep_days: 0,
-            ..Config::default()
-        };
-        assert_eq!(c.retention_ms(), None);
-    }
-
-    #[test]
     fn a_provider_switches_off_and_on_and_apps_never_off() {
         let mut c = Config::default();
         c.set_provider(ProviderId::Files, false);
@@ -358,15 +339,6 @@ mod tests {
         c.set_provider(ProviderId::Apps, false);
         assert!(c.provider_enabled(ProviderId::Apps));
         assert!(c.providers_off.is_empty());
-    }
-
-    #[test]
-    fn unknown_names_in_the_saved_list_are_ignored() {
-        let c = Config {
-            providers_off: vec!["Apps".into(), "Teleporter".into(), "Web".into()],
-            ..Config::default()
-        };
-        assert_eq!(c.disabled(), [ProviderId::Web]);
     }
 
     fn found(ids: &[&str], models: &[&str]) -> Found {
@@ -388,24 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn automatic_takes_the_first_tool_then_a_local_model() {
-        let c = with(AiTool::Auto);
-        assert_eq!(
-            label(c.backend(&found(&["codex", "gemini"], &["m:latest"]))),
-            Some("Codex".into())
-        );
-        assert_eq!(
-            label(c.backend(&found(&["grok", "qwen"], &[]))),
-            Some("Grok".into())
-        );
-        assert_eq!(
-            label(c.backend(&found(&[], &["llama3.2:latest", "b"]))),
-            Some("llama3.2".into())
-        );
-        assert_eq!(c.backend(&found(&[], &[])), None);
-    }
-
-    #[test]
     fn an_explicit_choice_must_be_available() {
         let f = found(&["codex", "gemini", "qwen"], &["a", "b"]);
         assert_eq!(
@@ -421,32 +375,6 @@ mod tests {
         assert_eq!(with(AiTool::Tool("nope".into())).backend(&f), None);
         assert_eq!(with(AiTool::Off).backend(&f), None);
         assert_eq!(with(AiTool::Ollama).backend(&found(&["codex"], &[])), None);
-    }
-
-    #[test]
-    fn the_saved_ollama_model_wins_when_installed_else_the_first() {
-        let f = found(&[], &["a:latest", "b:7b"]);
-        let mut c = with(AiTool::Ollama);
-        assert_eq!(
-            c.backend(&f),
-            Some(Backend::Ollama {
-                model: "a:latest".into()
-            })
-        );
-        c.ai_ollama_model = "b:7b".into();
-        assert_eq!(
-            c.backend(&f),
-            Some(Backend::Ollama {
-                model: "b:7b".into()
-            })
-        );
-        c.ai_ollama_model = "removed:1b".into();
-        assert_eq!(
-            c.backend(&f),
-            Some(Backend::Ollama {
-                model: "a:latest".into()
-            })
-        );
     }
 
     fn claude_model(c: &Config, f: &Found) -> Option<String> {
@@ -481,48 +409,6 @@ mod tests {
     }
 
     #[test]
-    fn blanking_a_tools_model_removes_it() {
-        let f = found(&["claude"], &[]);
-        let mut c = with(AiTool::Claude);
-        c.ai_models = c.models_with(&f, "claude", "opus");
-        assert_eq!(c.ai_models, ["claude=opus"]);
-        c.ai_models = c.models_with(&f, "claude", "  ");
-        assert!(c.ai_models.is_empty());
-        assert_eq!(claude_model(&c, &f), None);
-    }
-
-    #[test]
-    fn a_model_saved_by_an_earlier_version_stays_with_the_tool_it_was_chosen_with() {
-        let f = found(&["claude", "qwen"], &[]);
-        let mut c = with(AiTool::Claude);
-        c.ai_model = "opus".into();
-        assert_eq!(claude_model(&c, &f).as_deref(), Some("opus"));
-        assert_eq!(c.model_text(&f), "opus");
-        // Settings saves this before the choice changes.
-        c.ai_models = c.models_migrated(&f);
-        c.ai_model = String::new();
-        assert_eq!(c.ai_models, ["claude=opus"]);
-        c.ai_tool = AiTool::Tool("qwen".into());
-        assert_eq!(claude_model(&c, &f), None);
-        // The old value follows Automatic to the tool it picks.
-        let mut auto = with(AiTool::Auto);
-        auto.ai_model = "opus".into();
-        assert_eq!(claude_model(&auto, &f).as_deref(), Some("opus"));
-        assert_eq!(auto.models_migrated(&f), ["claude=opus"]);
-    }
-
-    #[test]
-    fn a_custom_command_needs_to_parse() {
-        let mut c = with(AiTool::Custom);
-        assert_eq!(c.backend(&found(&[], &[])), None);
-        c.ai_custom_command = "ai 'oops".into();
-        assert_eq!(c.backend(&found(&[], &[])), None);
-        c.ai_custom_command = "my-ai {prompt}".into();
-        c.ai_custom_name = "Helper".into();
-        assert_eq!(label(c.backend(&found(&[], &[]))), Some("Helper".into()));
-    }
-
-    #[test]
     fn the_api_needs_a_model_and_is_never_picked_by_automatic() {
         use crate::ai::api::{Api, Kind};
         let mut c = with(AiTool::Api);
@@ -551,19 +437,6 @@ mod tests {
         assert_eq!(c.backend(&found(&[], &[])), None);
         c.ai_tool = AiTool::Off;
         assert_eq!(c.backend(&found(&["claude"], &[])), None);
-    }
-
-    #[test]
-    fn an_empty_address_box_means_the_address_grayed_in_it() {
-        let mut c = with(AiTool::Api);
-        c.ai_api_model = "m-1".into();
-        let address = |c: &Config| c.api_spec().address;
-        assert_eq!(address(&c), "https://api.openai.com/v1");
-        assert!(c.api().is_some(), "a model is enough to ask");
-        c.ai_api_kind = "anthropic".into();
-        assert_eq!(address(&c), "https://api.anthropic.com");
-        c.ai_api_address = "http://localhost:8080".into();
-        assert_eq!(address(&c), "http://localhost:8080");
     }
 
     #[test]

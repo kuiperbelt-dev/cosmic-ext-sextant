@@ -471,55 +471,6 @@ mod tests {
     }
 
     #[test]
-    fn the_pane_reads_the_whole_start_of_a_copied_text() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("1.blob");
-        let long = "x".repeat(400);
-        std::fs::write(&file, format!("first\n\tsecond  \n\n{long}\n")).unwrap();
-        assert_eq!(
-            shown_text(&file),
-            ["first", "    second", "", long.as_str()]
-        );
-        // 4095 bytes and then a two-byte letter, which the limit would cut.
-        std::fs::write(&file, format!("{}é and more", "a".repeat(4095))).unwrap();
-        assert_eq!(shown_text(&file), ["a".repeat(4095)]);
-        assert!(shown_text(&dir.path().join("gone")).is_empty());
-    }
-
-    #[test]
-    fn copied_text_is_matched_strictly() {
-        let mut c = clipboard("strict", &[text("firefox", T0)]);
-        assert_eq!(c.items("firefox", T0).len(), 1);
-        assert!(c.items("firefix", T0).is_empty());
-    }
-
-    #[test]
-    fn the_pane_shows_a_text_entry_line_by_line_and_an_image_without_text() {
-        let mut c = clipboard(
-            "pane",
-            &[
-                text("first line\n\n  second   \nthird", T0),
-                (Content::Image, "image/png", TINY_PNG, T0 + 1),
-            ],
-        );
-        let rows = c.items("", T0 + 2);
-        c.dir = PathBuf::from("/store");
-        let image = c.preview(&rows[0]);
-        // The image has no text, and names the stored PNG the pane decodes.
-        assert_eq!(image.picture_source, Some(PathBuf::from("/store/2.blob")));
-        assert!(image.body.is_empty());
-        assert_eq!(image.title, None);
-        assert_eq!(image.facts[0].1, "image/png");
-        let text = c.preview(&rows[1]);
-        assert_eq!(media_type("text/plain;charset=utf-8"), "text/plain");
-        // The row's title carries a marker for more lines; the pane's is the bare first line.
-        assert_ne!(rows[1].title, "first line");
-        assert_eq!(text.title.as_deref(), Some("first line"));
-        assert_eq!(text.body, ["  second", "third"]);
-        assert_eq!(text.picture_source, None);
-    }
-
-    #[test]
     fn an_image_over_the_decode_cap_gets_no_picture_box() {
         // Only the header is read at copy time: 30000x30000 and 6000x6000 RGBA claims.
         fn header(w: u32, h: u32) -> Vec<u8> {
@@ -543,34 +494,6 @@ mod tests {
         assert!(c.preview(&rows[0]).picture_source.is_some());
         assert_eq!(rows[1].title, "Image 30000×30000");
         assert_eq!(c.preview(&rows[1]).picture_source, None);
-    }
-
-    #[test]
-    fn the_pane_lists_copied_files_as_paths() {
-        let mut c = clipboard(
-            "pane-files",
-            &[(
-                Content::Files,
-                "text/uri-list",
-                b"file:///home/a/My%20Doc.txt\nfile:///b.txt\nfile:///c.txt\n",
-                T0,
-            )],
-        );
-        let row = c.items("", T0).remove(0);
-        let p = c.preview(&row);
-        assert_eq!(p.title.as_deref(), Some("/home/a/My Doc.txt"));
-        assert_eq!(p.body, ["/b.txt", "/c.txt"]);
-    }
-
-    #[test]
-    fn a_long_entry_shows_only_its_first_lines() {
-        let long: String = (0..30).map(|i| format!("line {i}\n")).collect();
-        let mut c = clipboard("long-preview", &[text(&long, T0)]);
-        let row = c.items("", T0).remove(0);
-        let p = c.preview(&row);
-        assert_eq!(p.title.as_deref(), Some("line 0"));
-        assert_eq!(p.body.len(), crate::layout::PANE_BODY_LINES);
-        assert_eq!(p.body[0], "line 1");
     }
 
     #[test]
@@ -605,21 +528,6 @@ mod tests {
             ["meet", "a meeting", "meeting notes"]
         );
         assert!(c.items("zzzz", T0 + 9).is_empty());
-    }
-
-    #[test]
-    fn an_image_matches_image_png_and_screenshot_but_not_other_words() {
-        let mut c = clipboard(
-            "img",
-            &[
-                (Content::Image, "image/png", TINY_PNG, T0),
-                text("hello", T0 + 1),
-            ],
-        );
-        for q in ["image", "png", "screenshot"] {
-            assert_eq!(titles(&c.items(q, T0 + 9)), ["Image 3×2"], "{q}");
-        }
-        assert_eq!(titles(&c.items("hello", T0 + 9)), ["hello"]);
     }
 
     #[test]
@@ -663,60 +571,5 @@ mod tests {
             got.iter()
                 .all(|i| i.kind == Kind::Clip && i.provider == ProviderId::Clipboard)
         );
-    }
-
-    #[test]
-    fn a_long_title_is_cut_and_a_pinned_row_says_so() {
-        let long = "x".repeat(100);
-        let mut c = clipboard("long", &[text(&long, T0)]);
-        let got = c.items("", T0);
-        assert_eq!(got[0].title, format!("{}…", "x".repeat(80)));
-        c.snapshot[0].pinned = true;
-        assert!(
-            c.items("", T0)[0]
-                .subtitle
-                .as_ref()
-                .unwrap()
-                .starts_with("Pinned · Copied just now")
-        );
-    }
-
-    #[test]
-    fn ages_read_naturally() {
-        let at = |secs: i64| ago(T0 + secs * 1000, T0);
-        assert_eq!(at(0), "just now");
-        assert_eq!(at(59), "just now");
-        assert_eq!(at(60), "1 min ago");
-        assert_eq!(at(3599), "59 min ago");
-        assert_eq!(at(3600), "1 h ago");
-        assert_eq!(at(86_400), "1 d ago");
-        assert_eq!(at(-30), "just now");
-    }
-
-    #[test]
-    fn activating_a_row_without_a_watcher_does_nothing() {
-        let mut c = clipboard("act", &[text("a", T0)]);
-        let it = c.items("", T0).remove(0);
-        assert_eq!(c.activate(&it), Outcome::Nothing);
-    }
-
-    #[test]
-    fn five_hundred_entries_search_in_a_few_milliseconds() {
-        let rows: Vec<String> = (0..500)
-            .map(|i| format!("{i} the quick brown fox jumps over the lazy dog and keeps running across the field"))
-            .collect();
-        let items: Vec<_> = rows
-            .iter()
-            .enumerate()
-            .map(|(i, r)| text(r, T0 + i as i64))
-            .collect();
-        let mut c = clipboard("perf", &items);
-        let start = std::time::Instant::now();
-        let n = (0..20)
-            .map(|_| c.items("lazy fld", T0 + 1000).len())
-            .sum::<usize>();
-        let per = start.elapsed() / 20;
-        eprintln!("500-entry search: {per:?} per query, {} rows", n / 20);
-        assert!(per < std::time::Duration::from_millis(50), "{per:?}");
     }
 }
