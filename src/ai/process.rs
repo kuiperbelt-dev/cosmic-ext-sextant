@@ -253,7 +253,8 @@ pub async fn run_process(run: Run, dir: Workdir, out: mpsc::Sender<Event>) {
         _ if answer.failed => {}
         status => {
             let message = if answer.last_error.is_empty() {
-                format!("{} exited with {status:?}", run.name)
+                crate::ipc::log(&format!("ask: {} exited with {status:?}", run.name));
+                format!("{} stopped with an error.", run.name)
             } else {
                 answer.last_error
             };

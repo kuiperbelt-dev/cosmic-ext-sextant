@@ -150,7 +150,7 @@ fn openai_lines_give_text_then_done() {
     assert_eq!(l("data: not json"), Line::Nothing);
     assert_eq!(
         l(r#"data: {"error":{"message":"sk-test-123 is wrong"}}"#),
-        Line::Error("The API reported an error while answering.".into())
+        Line::Error("The service reported an error while answering.".into())
     );
 }
 
@@ -177,11 +177,11 @@ fn anthropic_lines_give_text_then_done() {
     assert_eq!(l("event: message_stop"), Line::Nothing);
     assert_eq!(
         l(r#"data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#),
-        Line::Error("The API is overloaded. Try again later.".into())
+        Line::Error("The service is too busy. Try again later.".into())
     );
     assert_eq!(
         l(r#"data: {"type":"error","error":{"type":"rate_limit_error","message":"x"}}"#),
-        Line::Error("The API says there are too many requests. Try again later.".into())
+        Line::Error("Too many questions. Try again later.".into())
     );
 }
 
@@ -189,30 +189,33 @@ fn anthropic_lines_give_text_then_done() {
 fn each_status_has_its_own_plain_line() {
     assert_eq!(
         status_message(401),
-        "The API did not accept the key. Check it in Settings."
+        "The service did not accept the key. Check it in Settings."
     );
     assert_eq!(status_message(403), status_message(401));
     assert_eq!(
         status_message(404),
-        "The API did not find that address or model. Check both in Settings."
+        "The service did not find that address or model. Check both in Settings."
     );
     assert_eq!(
         status_message(429),
-        "The API says there are too many requests or the quota is used up. Try again later."
+        "Too many questions, or your allowance is used up. Try again later."
     );
     assert_eq!(
         status_message(400),
-        "The API did not accept the question. Check the model name in Settings."
+        "The service did not accept the question. Check the model name in Settings."
     );
     assert_eq!(
         status_message(503),
-        "The API had a problem (status 503). Try again later."
+        "The service had a problem. Try again later."
     );
     assert_eq!(
         status_message(302),
-        "The API address redirects elsewhere. Use the address it redirects to."
+        "The service has moved. Use its new address."
     );
-    assert_eq!(status_message(418), "The API answered with status 418.");
+    assert_eq!(
+        status_message(418),
+        "The service had a problem. Try again later."
+    );
 }
 
 #[test]
@@ -293,7 +296,7 @@ fn a_stream_without_its_end_is_not_a_finished_answer() {
     assert_eq!(got[0], Event::Text("Par".into()));
     assert_eq!(
         failed(&got),
-        "The API stopped before the answer was complete."
+        "The service stopped before the answer was complete."
     );
 }
 
@@ -310,7 +313,7 @@ fn an_error_in_the_stream_is_one_plain_line_that_never_repeats_the_server() {
     assert_eq!(
         got,
         [Event::Failed(
-            "The API is overloaded. Try again later.".into()
+            "The service is too busy. Try again later.".into()
         )]
     );
 }
@@ -378,14 +381,14 @@ fn a_locked_or_absent_keyring_is_reported_before_anything_is_sent() {
     assert_eq!(
         run(&api(Kind::OpenAi, &server.base), Arc::new(locked), "q"),
         [Event::Failed(
-            "The keyring is locked. Unlock it, then try again.".into()
+            "Saved passwords are locked. Unlock them, then try again.".into()
         )]
     );
     let absent = MemoryKeyring::failing(KeyringError::Absent);
     assert_eq!(
         run(&api(Kind::OpenAi, &server.base), Arc::new(absent), "q"),
         [Event::Failed(
-            "No keyring is running, so the API key cannot be read or saved.".into()
+            "Saved passwords are not available, so the key can’t be read or saved.".into()
         )]
     );
     assert!(server.seen.try_recv().is_err());
@@ -401,7 +404,7 @@ fn a_bad_address_or_no_model_is_reported_without_a_request() {
             "q"
         ),
         [Event::Failed(
-            "The API address must start with https:// (http:// works only for this computer)."
+            "The service’s address must start with https:// (http:// works only for this computer)."
                 .into()
         )]
     );
@@ -556,7 +559,7 @@ fn a_keyring_that_never_answers_is_given_up_on_at_its_limit() {
     );
     assert_eq!(
         rx.try_recv().unwrap(),
-        Event::Failed("The keyring did not answer in time.".into())
+        Event::Failed("Saved passwords did not answer. Try again.".into())
     );
     assert!(
         server.seen.try_recv().is_err(),
@@ -708,7 +711,7 @@ fn anthropic_key_errors_in_the_stream_say_so() {
         let line = format!("data: {{\"type\":\"error\",\"error\":{{\"type\":\"{kind}\"}}}}");
         assert_eq!(
             parse_line(Kind::Anthropic, &line),
-            Line::Error("The API did not accept the key. Check it in Settings.".into()),
+            Line::Error("The service did not accept the key. Check it in Settings.".into()),
             "{kind}"
         );
     }

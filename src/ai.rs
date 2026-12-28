@@ -141,7 +141,7 @@ impl Backend {
             Backend::Api(api) => format!(
                 "Ask {} at {}: “{question}”",
                 self.label(),
-                api.host().unwrap_or_else(|| "the API".to_string())
+                api.host().unwrap_or_else(|| "the service".to_string())
             ),
             _ => format!("Ask {}: “{question}”", self.label()),
         }
@@ -158,7 +158,7 @@ impl Backend {
             }
             Backend::Api(api) => format!(
                 "Sent to {} when you press Enter",
-                api.host().unwrap_or_else(|| "the API".to_string())
+                api.host().unwrap_or_else(|| "the service".to_string())
             ),
             Backend::Custom { template, .. } => format!(
                 "Answers with {}; nothing is sent until you press Enter",
@@ -172,7 +172,7 @@ impl Backend {
         match self {
             Backend::Tool { tool, .. } => tool.program.to_string(),
             Backend::Ollama { .. } => "ollama".to_string(),
-            Backend::Api(api) => api.host().unwrap_or_else(|| "the API".to_string()),
+            Backend::Api(api) => api.host().unwrap_or_else(|| "the service".to_string()),
             Backend::Custom { template, .. } => template.program().to_string(),
         }
     }
@@ -248,6 +248,15 @@ pub enum Event {
     Finished,
 }
 
+/// What to say when a question could not be handed to a program.
+fn not_sent(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::StorageFull => "The question could not be sent. The disk is full.",
+        _ => "The question could not be sent.",
+    }
+    .into()
+}
+
 /// Runs one question and sends the answer as it arrives. Dropping the
 /// receiver stops the tool.
 pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
@@ -272,11 +281,8 @@ pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
     let dir = match Workdir::create() {
         Ok(d) => d,
         Err(e) => {
-            let _ = out
-                .send(Event::Failed(format!(
-                    "could not make a working folder: {e}"
-                )))
-                .await;
+            crate::ipc::log(&format!("ask: could not make a working folder: {e}"));
+            let _ = out.send(Event::Failed(not_sent(&e))).await;
             return;
         }
     };
@@ -284,10 +290,9 @@ pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
         Ok(Some(run)) => process::run_process(run, dir, out).await,
         Ok(None) => {}
         Err(e) => {
+            crate::ipc::log(&format!("ask: could not prepare the question: {e}"));
             let _ = out
-                .send(Event::Failed(format!(
-                    "could not prepare the question: {e}"
-                )))
+                .send(Event::Failed("The question could not be sent.".into()))
                 .await;
         }
     }
@@ -313,9 +318,9 @@ pub async fn try_answer(backend: Backend, wait: std::time::Duration) -> String {
     let program = backend.program();
     if !matches!(backend, Backend::Api(_)) && !program_exists(&program) {
         if let Err(e) = custom::program_path(&program) {
-            return format!("Not found: {e}");
+            return e;
         }
-        return format!("Not found: {program} is not installed or not on PATH.");
+        return format!("{program} is not installed, or needs its full path.");
     }
     let (tx, mut rx) = mpsc::channel(64);
     let task = tokio::spawn(ask(backend, "Reply with the single word OK.".into(), tx));
@@ -614,7 +619,7 @@ mod tests {
     fn checking_a_command_says_not_found_no_answer_or_works() {
         assert_eq!(
             try_it("/nonexistent/sextant-ai {prompt}"),
-            "Not found: /nonexistent/sextant-ai is not installed or not on PATH."
+            "/nonexistent/sextant-ai is not installed, or needs its full path."
         );
         assert_eq!(
             try_it("sh -c true {prompt}"),

@@ -2870,7 +2870,7 @@ mod tests {
     #[test]
     fn an_error_that_names_settings_gets_a_way_there() {
         assert!(points_to_settings(
-            "The API did not accept the key. Check it in Settings."
+            "The service did not accept the key. Check it in Settings."
         ));
         assert!(points_to_settings(
             "No API key is saved for api.example.test. Add it in Settings."

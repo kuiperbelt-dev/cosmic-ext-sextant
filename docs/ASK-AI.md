@@ -55,7 +55,7 @@ list; "Another command" can still run it.
   on `PATH`, a full path, or `~/` followed by a path. **Check** sends one short test
   question and says "Not found", "No answer" or what it answered. Sextant does not
   restrict what your command does.
-- **Your own API key.** In Settings choose "Your own API key", pick OpenAI-compatible or
+- **Your own API key.** In Settings choose "An online service, with your own key", pick OpenAI-compatible or
   Anthropic, and fill in the address, the model and the key. OpenAI-compatible means
   `{address}/chat/completions` with a bearer key (OpenAI, OpenRouter, LM Studio, vLLM and
   others); an address with no path gets `/v1`. Anthropic uses `{address}/v1/messages`. The

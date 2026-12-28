@@ -426,7 +426,7 @@ Following the approach of the author's CAD Studio app:
 - It finds them on `PATH` and in the usual install locations. **Settings > AI** chooses
   the provider and executable path, with a **Check** button that runs a version and
   auth probe.
-- An API key can be entered instead ("Your own API key": an OpenAI-compatible or Anthropic
+- An API key can be entered instead ("An online service, with your own key": an OpenAI-compatible or Anthropic
   address, a model and a key). The key is stored in the Secret Service keyring, saved for
   one host so a changed address never receives an old key, and used for direct HTTPS calls
   (`http://` only for this computer, no redirects). Automatic never picks it. Sextant never

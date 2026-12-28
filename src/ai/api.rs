@@ -113,7 +113,7 @@ struct Address {
 }
 
 const BAD_ADDRESS: &str =
-    "The API address is not valid. Use https://, or http:// for this computer.";
+    "The service’s address is not valid. Use https://, or http:// for this computer.";
 
 fn is_loopback(host: &str) -> bool {
     let name = if host.starts_with('[') {
@@ -159,7 +159,7 @@ fn parse_address(text: &str) -> Result<Address, String> {
     }
     if !https && !is_loopback(&host) {
         return Err(
-            "The API address must start with https:// (http:// works only for this computer)."
+            "The service’s address must start with https:// (http:// works only for this computer)."
                 .into(),
         );
     }
@@ -233,16 +233,17 @@ impl Api {
 /// The one line shown for an HTTP status that is not a success.
 pub fn status_message(status: u16) -> String {
     match status {
-        401 | 403 => "The API did not accept the key. Check it in Settings.".into(),
-        404 => "The API did not find that address or model. Check both in Settings.".into(),
-        429 => "The API says there are too many requests or the quota is used up. Try again later."
-            .into(),
+        401 | 403 => "The service did not accept the key. Check it in Settings.".into(),
+        404 => "The service did not find that address or model. Check both in Settings.".into(),
+        429 => "Too many questions, or your allowance is used up. Try again later.".into(),
         400 | 422 => {
-            "The API did not accept the question. Check the model name in Settings.".into()
+            "The service did not accept the question. Check the model name in Settings.".into()
         }
-        300..=399 => "The API address redirects elsewhere. Use the address it redirects to.".into(),
-        408 | 500..=599 => format!("The API had a problem (status {status}). Try again later."),
-        _ => format!("The API answered with status {status}."),
+        300..=399 => "The service has moved. Use its new address.".into(),
+        _ => {
+            crate::ipc::log(&format!("ask: the service answered with status {status}"));
+            "The service had a problem. Try again later.".into()
+        }
     }
 }
 
@@ -267,7 +268,7 @@ pub fn parse_line(kind: Kind, line: &str) -> Line {
     match kind {
         Kind::OpenAi => {
             if v.get("error").is_some() {
-                return Line::Error("The API reported an error while answering.".into());
+                return Line::Error("The service reported an error while answering.".into());
             }
             let choice = v.pointer("/choices/0");
             if let Some(t) = choice
@@ -302,14 +303,12 @@ pub fn parse_line(kind: Kind, line: &str) -> Line {
             Some("message_stop") => Line::Done,
             Some("error") => Line::Error(
                 match v.pointer("/error/type").and_then(|t| t.as_str()) {
-                    Some("overloaded_error") => "The API is overloaded. Try again later.",
-                    Some("rate_limit_error") => {
-                        "The API says there are too many requests. Try again later."
-                    }
+                    Some("overloaded_error") => "The service is too busy. Try again later.",
+                    Some("rate_limit_error") => "Too many questions. Try again later.",
                     Some("authentication_error" | "permission_error") => {
-                        "The API did not accept the key. Check it in Settings."
+                        "The service did not accept the key. Check it in Settings."
                     }
-                    _ => "The API reported an error while answering.",
+                    _ => "The service reported an error while answering.",
                 }
                 .into(),
             ),
@@ -523,7 +522,7 @@ fn find_key(
                     return None;
                 }
                 if start.elapsed() > wait {
-                    return Some(Err("The keyring did not answer in time.".into()));
+                    return Some(Err("Saved passwords did not answer. Try again.".into()));
                 }
             }
             Err(RecvTimeoutError::Disconnected) => {
@@ -617,7 +616,7 @@ fn ask_within(
     if status.is_none() || !driver.end() {
         fail(
             out,
-            "The API stopped before the answer was complete.".into(),
+            "The service stopped before the answer was complete.".into(),
         );
     }
 }

@@ -17,8 +17,7 @@ pub const WINDOW: Duration = Duration::from_secs(10);
 const EMPTY_EVERY: Duration = Duration::from_secs(30);
 /// The most of a program's error output that goes to the log.
 const LOGGED: usize = 600;
-const NO_FLATPAK: &str =
-    "Flatpak apps can't start right now. Signing out and in again usually fixes it.";
+const NO_FLATPAK: &str = "Some apps can’t start right now. Log out and back in to fix it.";
 
 /// What to tell when a program fails.
 pub struct Report {
