@@ -11,22 +11,24 @@
 # website's as .webp, twice as large as they are shown, and in manual/ the web manual's as .webp.
 # Contacts and calendar events are not pictured: they need Evolution Data Server.
 #
-# Needs vdesk, cosmic-comp, cosmic-randr, swaybg, wl-copy, ImageMagick with WebP, numpy,
+# Needs vdesk, bwrap, cosmic-comp, cosmic-randr, swaybg, wl-copy, ImageMagick with WebP, numpy,
 # cairo and GTK 4 for Python. KEEP=DIR keeps the uncut pictures and the logs there.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(realpath -m "${1:?usage: screenshots.sh OUT_DIR [BINARY]}")
 bin=$(realpath "${2:-$here/../target/release/cosmic-ext-sextant}")
-for tool in vdesk update-desktop-database cosmic-comp cosmic-randr swaybg wl-copy magick python3; do
+for tool in vdesk bwrap update-desktop-database cosmic-comp cosmic-randr swaybg wl-copy magick python3; do
   command -v "$tool" > /dev/null || { echo "screenshots: $tool is not installed" >&2; exit 2; }
 done
 [ -x "$bin" ] || { echo "screenshots: no $bin" >&2; exit 2; }
 mkdir -p "$out"/{site,manual}
-# "quit" lists running programs, so it is pictured only with a build made with
-# "--features check-guard", which sees nothing but the programs this script started.
-guarded=
-! grep -q SEXTANT_CHECK_ROOT "$bin" || guarded=1
+# "quit" lists running programs. A build made with "--features check-guard" sees only what this
+# script started; any other build, the installed one too, gets the whole run in a process
+# namespace of its own, where nothing else of this computer exists.
+if ! grep -q SEXTANT_CHECK_ROOT "$bin" && [ "$(cat /proc/1/comm)" != bwrap ]; then
+  exec bwrap --dev-bind / / --unshare-pid --proc /proc --die-with-parent -- "$here/screenshots.sh" "$out" "$bin"
+fi
 
 export VDESK_NAME=${VDESK_NAME:-sextant-shots-$$}
 work=$(mktemp -d "${TMPDIR:-/tmp}/sx-shots.XXXXXX")
@@ -121,6 +123,13 @@ find "$home" -exec touch -d '2026-10-11 07:20' {} +
 echo 5 > "$work/state/cosmic-ext-sextant/super-key-offers"
 
 printf '%s\n' "ping -c 3 example.org" "sudo apt upgrade" "df -h" > "$work/state/cosmic-ext-sextant/commands.txt"
+
+# What is suggested before anything is typed: apps and an action used before, two searches.
+state=$work/state/cosmic-ext-sextant
+now=$(date +%s)
+printf 'app:org.example.%s\t%s\t%s\n' Mail 14 "$now" Terminal 9 "$now" Calculator 5 "$now" > "$state/picks.tsv"
+printf 'action:screenshot\t3\t%s\n' "$now" >> "$state/picks.tsv"
+printf '%s\n' "sample jars" "north shore" > "$state/history.txt"
 
 # The ECB's own rates of one day, in its feed's format, new enough that nothing is fetched.
 cat > "$work/cache/cosmic-ext-sextant/eurofxref-daily.xml" <<'XML'
@@ -254,18 +263,18 @@ shot settingspage "text:bluetooth"
 shot web "text:gh libcosmic"
 shot narrow "text:fi" ctrl+2
 shot sky "text:/ask why is the sky blue" Return wait:1700
-if [ -n "$guarded" ]; then
-  shot quit "text:quit " Down
-  shot command "text:> " Down
-fi
-# The settings page is taller than the desktop the launcher is pictured on.
-settings_height=1300
-vdesk sh swaymsg output HEADLESS-1 resolution "$((width * scale))x$((settings_height * scale))" > /dev/null
+shot quit "text:quit " wait:800 Down
+shot command "text:> " Down
+# The settings window is taller than the desktop the launcher is pictured on.
+vdesk sh swaymsg output HEADLESS-1 resolution "$((width * scale))x$((1300 * scale))" > /dev/null
 sleep 1
 "${in_desktop[@]}" "$bin" settings >> "$work/clients.log" 2>&1 < /dev/null &
 pids+=($!)
 sleep 3
 vdesk shot "$raw/settings.png"
+# Maximized, the whole page needs more height. This size keeps the manual picture's shape.
+vdesk sh swaymsg output HEADLESS-1 resolution "$((1360 * scale))x$((1382 * scale))" > /dev/null
+sleep 1
 keys super+m
 sleep 2
 vdesk shot "$raw/settings-all.png"
@@ -289,10 +298,8 @@ cut find-small lake "150,104 545x580"
 cut clipboard-small clipboard "150,104 545x362"
 cut ask-small ask-small "150,104 545x272"
 cut settings dark "150,104 545x268"
-if [ -n "$guarded" ]; then
-  cut quit quit "150,104 545x368"
-  cut command command "150,104 545x314"
-fi
+cut quit quit "150,104 545x368"
+cut command command "150,104 545x314"
 cut typo typo "150,104 545x220"
 cut ask ask "150,104 980x246"
 
@@ -307,11 +314,9 @@ manual convert miles 610
 manual currency euros 610
 manual timezone london 610
 manual ask sky 610
-if [ -n "$guarded" ]; then
-  manual quit quit 610
-  manual command command 610
-fi
-magick "$raw/settings-all.png" -resize 50% -quality 84 -define webp:method=6 "$out/manual/settings.webp"
+manual quit quit 610
+manual command command 610
+magick "$raw/settings-all.png" -resize '1280x1300!' -quality 84 -define webp:method=6 "$out/manual/settings.webp"
 
 # The README pictures keep the panel and a small margin.
 for name in lake miles clipboard; do
