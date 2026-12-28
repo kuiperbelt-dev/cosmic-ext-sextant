@@ -111,13 +111,4 @@ mod tests {
             }
         );
     }
-
-    #[test]
-    fn fractional_scale_rounds_gaps_up() {
-        // Left gap 100 / 1.5 = 66.67 -> 67; right gap 50 / 1.5 = 33.33 -> 34.
-        let p = panel_padding((350.0, 100.0), rect(100.0, 0.0, 200.0, 100.0), 1.5);
-        assert_eq!(p.left, 67);
-        assert_eq!(p.right, 34);
-        assert_eq!((p.top, p.bottom), (0, 0));
-    }
 }

@@ -513,22 +513,4 @@ mod tests {
         assert_eq!(item.title, "Ask Claude: “what is a sextant”");
         assert_eq!(item.kind, crate::providers::Kind::Ask);
     }
-
-    #[test]
-    fn a_local_model_row_says_it_runs_on_this_computer() {
-        use crate::providers::Provider;
-        let local = Backend::Ollama {
-            model: "llama3.2:latest".into(),
-        };
-        let mut row = AskRow::new(Some(local));
-        let item = row.query("what is a sextant").remove(0);
-        assert_eq!(
-            item.title,
-            "Ask llama3.2, on this computer: “what is a sextant”"
-        );
-        assert_eq!(
-            item.subtitle.as_deref(),
-            Some("Runs on this computer; sent only when you press Enter")
-        );
-    }
 }

@@ -421,6 +421,8 @@ mod tests {
             rule("FREQ=MONTHLY;BYMONTHDAY=-1"),
             ["12-03 18:00", "12-31 18:00", "01-31 18:00"]
         );
+        // Yearly, as birthdays are; the range ends after two.
+        assert_eq!(rule("FREQ=YEARLY"), ["12-03 18:00", "12-03 18:00"]);
     }
 
     #[test]

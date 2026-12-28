@@ -290,6 +290,10 @@ mod tests {
         assert_eq!(e.duration, Duration::minutes(30));
         // 09:00 PST is 17:00 UTC.
         assert_eq!(e.start_utc().to_rfc3339(), "2026-12-22T17:00:00+00:00");
+        let e = one(
+            "UID:b\r\nDTSTART;TZID=/freeassociation.sourceforge.net/Tzfile/Europe/Berlin:20261222T090000\r\n",
+        );
+        assert_eq!(e.tz, chrono_tz::Europe::Berlin);
     }
 
     #[test]

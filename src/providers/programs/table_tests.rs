@@ -347,9 +347,12 @@ fn what_a_terminal_leaves_behind_is_not_the_terminal() {
         started(proc(41, 40, "bash", &term), 410),
         started(proc(42, 41, "compiler", &term), 420),
         started(proc(50, 100, "kitty_crashpad_handler", &term), 500),
+        proc(24, 21, "node", &term),
+        started(proc(60, 100, "node", &term), 600),
     ];
     let all = programs(&procs, &[], &desks(), ME);
-    assert_eq!(pids(find(&all, "kitty")), [21, 50]);
+    assert_eq!(pids(find(&all, "kitty")), [21, 24, 50]);
+    assert_eq!(pids(find(&all, "node")), [60]);
     assert_eq!(pids(find(&all, "gimp")), [30, 31]);
     assert_eq!(pids(find(&all, "tmux: server")), [40]);
     // The server, its shell and what runs in it.

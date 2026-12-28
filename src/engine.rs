@@ -423,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn picking_an_item_lifts_it_over_an_equal_match() {
+    fn a_picked_row_moves_up_only_among_equal_matches() {
         let mut e = Engine::new(
             vec![Box::new(Fixed(
                 ProviderId::Apps,
@@ -439,31 +439,7 @@ mod tests {
             .unwrap();
         assert_eq!(e.activate(&b, NOW), Outcome::Copy("Fire B".into()));
         assert_eq!(titles(&mut e, "fire"), vec!["Fire B", "Fire A"]);
-    }
-
-    #[test]
-    fn frecency_does_not_lift_a_fuzzy_match_over_a_prefix_match() {
-        // Apps score a name-prefix match about 1000 above a fuzzy one.
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![("Firefox", 1200, Kind::App), ("Fire-ish", 150, Kind::App)],
-            ))],
-            Frecency::default(),
-        );
-        let fuzzy = e
-            .search("fire", Mode::All, NOW)
-            .into_iter()
-            .find(|i| i.title == "Fire-ish")
-            .unwrap();
-        for _ in 0..100 {
-            e.activate(&fuzzy, NOW);
-        }
-        assert_eq!(titles(&mut e, "fire")[0], "Firefox");
-    }
-
-    #[test]
-    fn rows_keep_their_order_when_late_ones_join_them() {
+        // Picks never lift a fuzzy match over a name prefix, also as late rows join.
         let mut e = Engine::new(
             vec![Box::new(Fixed(
                 ProviderId::Apps,
@@ -476,6 +452,7 @@ mod tests {
             e.activate(&fuzzy, NOW);
         }
         let mut results = e.search("fire", Mode::All, NOW);
+        assert_eq!(results[0].title, "Firefox");
         for _ in 0..2 {
             e.merge_from(&mut results, ProviderId::Files, Vec::new(), NOW);
         }

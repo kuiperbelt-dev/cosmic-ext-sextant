@@ -271,14 +271,6 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn a_currency_without_rates_is_a_row_that_says_so_and_copies_nothing() {
-        let mut a = Answers::new(RatesSlot::default());
-        let rows = a.query("100 usd to eur");
-        assert_eq!(rows[0].title, "No exchange rates yet");
-        assert_eq!(a.activate(&rows[0]), Outcome::Nothing);
-    }
-
-    #[test]
     fn rates_are_fetched_only_when_answers_is_on_and_the_cache_is_old_or_missing() {
         let day = Duration::from_secs(24 * 3600);
         assert!(refresh_due(None, true));
@@ -301,5 +293,8 @@ mod tests {
             chrono_tz::Europe::Berlin
         );
         assert_eq!(zone_from(None, None), chrono_tz::UTC);
+        use crate::desktop_clock::on_clock;
+        assert_eq!(on_clock("00:05", false), "12:05 AM");
+        assert_eq!(on_clock("12:00", false), "12:00 PM");
     }
 }

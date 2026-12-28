@@ -485,5 +485,11 @@ mod tests {
         let back = Config::get_entry(&handle).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(back, c);
+        // "Forever" is saved as 0 days and means no limit.
+        let forever = Config {
+            clipboard_keep_days: 0,
+            ..c
+        };
+        assert_eq!(forever.retention_ms(), None);
     }
 }

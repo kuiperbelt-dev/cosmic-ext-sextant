@@ -325,6 +325,7 @@ mod tests {
         assert_eq!(value("15% of 85").as_deref(), Some("12.75"));
         assert_eq!(value("sqrt(144)").as_deref(), Some("12"));
         assert_eq!(value("2^64").as_deref(), Some("18446744073709551616"));
+        assert_eq!(value("10000000/3").as_deref(), Some("3333333"));
     }
 
     #[test]

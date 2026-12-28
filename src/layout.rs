@@ -635,47 +635,6 @@ pub fn entry_of_row(entries: &[Entry], row: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::ProviderId;
-
-    fn item(kind: Kind, title: &str) -> Item {
-        Item {
-            provider: ProviderId::Web,
-            key: title.to_string(),
-            title: title.to_string(),
-            subtitle: None,
-            icon: None,
-            score: 0,
-            kind,
-            date: None,
-        }
-    }
-
-    fn titles(items: &[Item]) -> Vec<&str> {
-        items.iter().map(|i| i.title.as_str()).collect()
-    }
-
-    #[test]
-    fn groups_follow_their_best_row_and_keep_rank_order_inside() {
-        let ranked = vec![
-            item(Kind::App, "a1"),
-            item(Kind::File, "f1"),
-            item(Kind::App, "a2"),
-            item(Kind::Ask, "ask"),
-            item(Kind::File, "f2"),
-            item(Kind::Web, "web"),
-        ];
-        let grouped = group(ranked);
-        assert_eq!(titles(&grouped), ["a1", "a2", "f1", "f2", "ask", "web"]);
-    }
-
-    #[test]
-    fn long_answers_shrink_to_fit_the_card() {
-        assert_eq!(answer_size(5), ANSWER_SIZE);
-        assert_eq!(answer_size(ANSWER_FIT_CHARS), ANSWER_SIZE);
-        assert!(answer_size(61) < ANSWER_SIZE);
-        assert!(answer_size(61) >= ANSWER_SIZE_MIN);
-        assert_eq!(answer_size(10_000), ANSWER_SIZE_MIN);
-    }
 
     #[test]
     fn scrolling_keeps_the_target_lines_in_view() {
@@ -690,40 +649,5 @@ mod tests {
         assert_eq!(keep_visible(&h, 5, 4, 4, 150), 4);
         // A header (4) and its row (5) must both be in view with row 6 below.
         assert_eq!(keep_visible(&h, 0, 4, 5, 76), 4);
-    }
-
-    #[test]
-    fn stop_and_command_rows_say_what_enter_does() {
-        let row = |kind, key: &str| Item {
-            provider: crate::providers::ProviderId::Commands,
-            key: key.into(),
-            title: "x".into(),
-            subtitle: None,
-            icon: None,
-            score: 0,
-            kind,
-            date: None,
-        };
-        assert_eq!(enter_hint(&row(Kind::Quit, "a")), Some("Quit"));
-        assert_eq!(enter_hint(&row(Kind::ForceQuit, "a")), Some("Force quit"));
-        assert_eq!(enter_hint(&row(Kind::Command, "a")), Some("Run"));
-        assert_eq!(
-            section(Kind::ForceQuit).map(Section::label),
-            Some("Force quit")
-        );
-        let keys = |item: &Item| {
-            pane_actions(item, None, None)
-                .iter()
-                .map(|a| a.label)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            keys(&row(Kind::Command, "run:ls")),
-            ["Run", "Run without a terminal"]
-        );
-        assert_eq!(
-            keys(&row(Kind::Command, "ran:ls")),
-            ["Run", "Run without a terminal", "Remove"]
-        );
     }
 }

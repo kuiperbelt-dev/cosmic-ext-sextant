@@ -425,6 +425,7 @@ mod tests {
                 .unwrap();
             let out = String::from_utf8_lossy(&out.stdout).into_owned();
             assert!(out.starts_with(seen), "{shell}: {out}");
+            assert!(!file.exists(), "{shell}: the command file stays");
         }
     }
 }

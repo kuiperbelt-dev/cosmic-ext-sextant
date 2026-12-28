@@ -183,6 +183,14 @@ mod tests {
             Some(Command::ClearClipboard)
         );
         assert_eq!(Command::parse("quit\n"), Some(Command::Quit));
+        for c in [
+            Command::UndoClear,
+            Command::UndoForget,
+            Command::DeleteCopies,
+            Command::Forget,
+        ] {
+            assert_eq!(Command::parse(&c.to_line()), Some(c));
+        }
     }
 
     #[test]

@@ -491,6 +491,7 @@ mod tests {
             assert_eq!(name(q), Some("firefox"), "{q}");
         }
         assert_eq!(name("kill -9"), Some(""));
+        assert_eq!(parse("close firefox").map(|w| w.verb), Some(Verb::Quit));
         assert_eq!(name("kill -dashed"), Some("-dashed"));
     }
 
