@@ -38,6 +38,9 @@
 - A click outside closes Sextant. What was typed is back if it is opened again within a minute.
 - Turning the clipboard history off offers to delete the old copies.
 - "80 + 20%" is 96: a percentage added or taken off is of the first number. Amounts of money show two decimals.
+- The first keys typed as Sextant opens are no longer lost when the computer is busy.
+- Pressing Down before the rows are all in no longer leaves the web search selected.
+- A list heading is no longer shown alone at the bottom of the list.
 
 ## 0.8.0 (2026-12-25)
 
