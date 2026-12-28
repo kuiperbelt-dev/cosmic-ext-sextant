@@ -113,7 +113,7 @@ impl Calculator {
         }
         let detail = answer
             .rates_date
-            .map(|d| format!("ECB rates from {d}"))
+            .map(|d| format!("European Central Bank rates from {d}"))
             .or_else(|| lone.then(|| "Unit conversion".to_string()));
         Eval::Answer(Answer { value, detail })
     }
@@ -360,7 +360,10 @@ mod tests {
     fn currency_uses_the_given_rates_and_names_their_date() {
         let a = answer("100 usd to eur").unwrap();
         assert_eq!(a.value, "90.91 EUR");
-        assert_eq!(a.detail.as_deref(), Some("ECB rates from 2026-12-17"));
+        assert_eq!(
+            a.detail.as_deref(),
+            Some("European Central Bank rates from 2026-12-17")
+        );
         assert_eq!(value("300 krone in euros").as_deref(), Some("40.21 euros"));
         assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));

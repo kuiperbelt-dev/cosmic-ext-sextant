@@ -194,7 +194,10 @@ pub fn tool_options(found: &Found, current: &AiTool) -> Vec<(AiTool, String)> {
     if !found.models.is_empty() {
         v.push((AiTool::Ollama, "Ollama (on this computer)".to_string()));
     }
-    v.push((AiTool::Api, "Your own API key".to_string()));
+    v.push((
+        AiTool::Api,
+        "An online service, with your own key".to_string(),
+    ));
     v.push((AiTool::Custom, "Another command".to_string()));
     v.push((AiTool::Off, "Off".to_string()));
     if !v
@@ -251,7 +254,10 @@ pub async fn check_version(program: &str) -> String {
             "{program} did not answer within {} s",
             CHECK_TIMEOUT.as_secs()
         ),
-        Ok(Err(e)) => format!("Could not run {program}: {e}"),
+        Ok(Err(e)) => {
+            log(&format!("settings: could not run {program}: {e}"));
+            format!("{program} could not be started.")
+        }
         Ok(Ok(out)) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout);
             let line = text.lines().next().unwrap_or("").trim();
@@ -260,7 +266,10 @@ pub async fn check_version(program: &str) -> String {
                 if line.is_empty() { "works" } else { line }
             )
         }
-        Ok(Ok(out)) => format!("{program} exited with {}", out.status),
+        Ok(Ok(out)) => {
+            log(&format!("settings: {program} exited with {}", out.status));
+            format!("{program} stopped with an error.")
+        }
     }
 }
 
@@ -296,6 +305,12 @@ pub async fn check(config: Config, found: Found) -> String {
             crate::ai::try_answer(other, CUSTOM_CHECK_WAIT).await
         }
     }
+}
+
+/// The line under a button that needs the running Sextant.
+fn not_running(e: &std::io::Error) -> String {
+    log(&format!("settings: Sextant did not answer: {e}"));
+    "Sextant is not running. Open it, then try again.".into()
 }
 
 /// Tells the running service to empty the clipboard history (pinned stay), or to keep it.
@@ -425,7 +440,7 @@ impl Settings {
             // A keyring waiting on a person must not leave the row waiting forever.
             let done = match tokio::time::timeout(KEYRING_WAIT, call).await {
                 Ok(Ok(done)) => done,
-                _ => late("The keyring did not answer in time.".to_string()),
+                _ => late("Saved passwords did not answer. Try again.".to_string()),
             };
             answer(host, done)
         })
@@ -690,7 +705,7 @@ impl Application for Settings {
                         self.cleared = None;
                         return self.say_undoable("Old copies deleted", Message::UndoClear);
                     }
-                    Err(e) => self.cleared = Some(format!("Sextant is not running: {e}")),
+                    Err(e) => self.cleared = Some(not_running(&e)),
                 }
             }
             Message::Keep(i) => {
@@ -704,12 +719,12 @@ impl Application for Settings {
                     self.cleared = None;
                     return self.say_undoable("History cleared", Message::UndoClear);
                 }
-                Err(e) => self.cleared = Some(format!("Sextant is not running: {e}")),
+                Err(e) => self.cleared = Some(not_running(&e)),
             },
             Message::UndoClear(id) => {
                 self.toasts.remove(id);
                 if let Err(e) = send(Command::UndoClear) {
-                    self.cleared = Some(format!("Sextant is not running: {e}"));
+                    self.cleared = Some(not_running(&e));
                 }
             }
             Message::Suggestions(on) => self.save(|c, h| c.set_suggestions(h, on)),
@@ -719,12 +734,12 @@ impl Application for Settings {
                     self.cleared = None;
                     return self.say_undoable("Cleared", Message::UndoForget);
                 }
-                Err(e) => self.cleared = Some(format!("Sextant is not running: {e}")),
+                Err(e) => self.cleared = Some(not_running(&e)),
             },
             Message::UndoForget(id) => {
                 self.toasts.remove(id);
                 if let Err(e) = send(Command::UndoForget) {
-                    self.cleared = Some(format!("Sextant is not running: {e}"));
+                    self.cleared = Some(not_running(&e));
                 }
             }
             Message::Provider(id, on) => {
@@ -742,6 +757,9 @@ impl Application for Settings {
                 };
                 if done.is_ok() {
                     superkey::settled(&state);
+                }
+                if let Err(e) = &done {
+                    log(&format!("settings: super key not changed: {e}"));
                 }
                 self.super_error = done.err();
                 self.super_state = superkey::state(&config);
@@ -789,7 +807,7 @@ impl Application for Settings {
             _ => None,
         });
         let mut ai = settings::section().title("AI").add(settings::item(
-            "Tool",
+            "Answers from",
             widget::dropdown(self.tool_labels.clone(), tool_at, Message::Tool),
         ));
         if self.config.ai_tool == AiTool::Ollama {
@@ -907,13 +925,17 @@ impl Application for Settings {
         let unreadable = self.super_state == superkey::State::Unreadable;
         let mut row = settings::item::builder("Super key opens Sextant");
         if unreadable {
-            row = row.description("COSMIC's shortcuts file has a format Sextant won't edit.");
+            row = row.description(
+                "Sextant can’t change this key. Set it in COSMIC Settings, under Keyboard.",
+            );
         }
         let mut key = settings::section()
             .title("Opening Sextant")
             .add(row.toggler_maybe(ours, (!unreadable).then_some(Message::SuperKey)));
-        if let Some(e) = &self.super_error {
-            key = key.add(widget::text::caption(format!("Not changed: {e}")));
+        if self.super_error.is_some() {
+            key = key.add(widget::text::caption(
+                "The key could not be changed. Set it in COSMIC Settings, under Keyboard.",
+            ));
         }
 
         let page = settings::view_column(vec![
@@ -998,7 +1020,7 @@ mod tests {
                 "Claude",
                 "Gemini",
                 "Qwen Code",
-                "Your own API key",
+                "An online service, with your own key",
                 "Another command",
                 "Off"
             ]
@@ -1069,8 +1091,10 @@ mod tests {
         let ok = script("ok", "echo '1.2.3 (Fake)'; echo second");
         assert!(block(check_version(ok.to_str().unwrap())).ends_with(": 1.2.3 (Fake)"));
         let bad = script("bad", "exit 3");
-        assert!(block(check_version(bad.to_str().unwrap())).contains("exited with"));
-        assert!(block(check_version("/nonexistent/sextant-tool")).starts_with("Could not run"));
+        assert!(block(check_version(bad.to_str().unwrap())).contains("stopped with an error"));
+        assert!(
+            block(check_version("/nonexistent/sextant-tool")).ends_with("could not be started.")
+        );
     }
 
     #[test]
@@ -1090,7 +1114,7 @@ mod tests {
         assert!(
             tool_options(&f, &AiTool::Auto)
                 .iter()
-                .any(|(t, l)| *t == AiTool::Api && l == "Your own API key")
+                .any(|(t, l)| *t == AiTool::Api && l == "An online service, with your own key")
         );
         let c = Config {
             ai_tool: AiTool::Api,

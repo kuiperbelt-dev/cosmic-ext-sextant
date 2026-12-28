@@ -23,11 +23,11 @@ impl Template {
     /// Splits `text` into words, with single and double quotes and backslashes
     /// as in a shell, but nothing else: no variables, globs or pipes.
     pub fn parse(text: &str) -> Result<Template, String> {
-        let words = shlex::split(text).ok_or("A quote is not closed.")?;
+        let words = shlex::split(text).ok_or("A quotation mark is missing.")?;
         match words.first() {
             None => Err("Type a program to run.".into()),
             Some(p) if p.contains(PROMPT) || p.contains(MODEL) => {
-                Err("The program's name cannot be a placeholder.".into())
+                Err("Put the program’s name first, not {prompt}.".into())
             }
             Some(_) => Ok(Template { words }),
         }
@@ -76,9 +76,7 @@ pub fn program_path(program: &str) -> Result<String, String> {
         ));
     }
     if program.contains('/') && !program.starts_with('/') {
-        return Err(format!(
-            "{program} is a relative path. Use the full path, or a name on PATH."
-        ));
+        return Err(format!("Use the full path of {program}, starting with /."));
     }
     Ok(program.to_string())
 }
@@ -177,7 +175,7 @@ mod tests {
         assert_eq!(Template::parse("   "), Err("Type a program to run.".into()));
         assert_eq!(
             Template::parse("ai 'oops"),
-            Err("A quote is not closed.".into())
+            Err("A quotation mark is missing.".into())
         );
         assert!(Template::parse("{prompt} x").is_err());
     }
@@ -188,7 +186,11 @@ mod tests {
         assert_eq!(program_path("~/bin/x").unwrap(), format!("{home}/bin/x"));
         assert_eq!(program_path("/usr/bin/x").unwrap(), "/usr/bin/x");
         assert_eq!(program_path("x").unwrap(), "x");
-        assert!(program_path("bin/x").unwrap_err().contains("relative path"));
+        assert!(
+            program_path("bin/x")
+                .unwrap_err()
+                .contains("full path of bin/x")
+        );
         assert!(program_path("./x").is_err());
     }
 }

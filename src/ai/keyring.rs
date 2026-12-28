@@ -66,13 +66,13 @@ impl KeyringError {
     pub fn message(&self) -> String {
         match self {
             KeyringError::Absent => {
-                "No keyring is running, so the API key cannot be read or saved.".into()
+                "Saved passwords are not available, so the key can’t be read or saved.".into()
             }
-            KeyringError::Locked => "The keyring is locked. Unlock it, then try again.".into(),
+            KeyringError::Locked => "Saved passwords are locked. Unlock them, then try again.".into(),
             KeyringError::NoDefault => {
-                "The keyring has no default collection to keep the key in.".into()
+                "There is no place to save the key: this computer has no default keyring. Make one in Passwords and Keys.".into()
             }
-            KeyringError::Failed(_) => "The keyring did not answer as expected.".into(),
+            KeyringError::Failed(_) => "Saved passwords did not answer as expected. Try again.".into(),
         }
     }
 }
@@ -632,7 +632,7 @@ mod tests {
         assert_eq!(bus.service().get("a.test"), Err(KeyringError::NoDefault));
         assert_eq!(
             KeyringError::NoDefault.message(),
-            "The keyring has no default collection to keep the key in."
+            "There is no place to save the key: this computer has no default keyring. Make one in Passwords and Keys."
         );
     }
 
@@ -666,7 +666,7 @@ mod tests {
         assert_eq!(look(&k, "a.test"), Stored::Empty);
         assert_eq!(take_out(&k, "a.test"), Ok(None));
         let locked = MemoryKeyring::failing(KeyringError::Locked);
-        let says = "The keyring is locked. Unlock it, then try again.".to_string();
+        let says = "Saved passwords are locked. Unlock them, then try again.".to_string();
         assert_eq!(look(&locked, "a.test"), Stored::Failed(says.clone()));
         assert_eq!(
             save(&locked, "a.test", &key("sk-test-1")),
