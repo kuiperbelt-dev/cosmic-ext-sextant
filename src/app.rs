@@ -1269,7 +1269,9 @@ impl Sextant {
             Message::Query(q) => {
                 let started = std::time::Instant::now();
                 self.recall = None;
-                self.query = q;
+                // Typed before the kept text could be selected: it replaces that text.
+                let due = std::mem::take(&mut self.select_kept);
+                self.query = typed_over(&self.query, q, due);
                 self.stop_ai();
                 let files = self.refresh();
                 if self.trace {
@@ -2545,6 +2547,15 @@ fn step(results: &[Item], selected: usize, moved: bool, by: i32) -> usize {
     (selected as i32 + by - i32::from(resting)).clamp(0, last) as usize
 }
 
+/// The query after the field reports `new`. While the text that came back is still waiting
+/// to be selected, what is typed after it replaces it.
+fn typed_over(kept: &str, new: String, waiting: bool) -> String {
+    match new.strip_prefix(kept) {
+        Some(typed) if waiting && !kept.is_empty() && !typed.is_empty() => typed.to_string(),
+        _ => new,
+    }
+}
+
 /// Where a key or the wheel moving `by` puts the selection; None when it changes nothing, so
 /// it does not count as the user's choice.
 fn move_target(results: &[Item], selected: usize, moved: bool, by: i32) -> Option<usize> {
@@ -2948,6 +2959,15 @@ mod tests {
             provider: ProviderId::Programs,
             ..row(Kind::Quit)
         }
+    }
+
+    #[test]
+    fn a_key_typed_before_the_kept_text_is_selected_replaces_it() {
+        assert_eq!(typed_over("tax", "taxf".into(), true), "f");
+        assert_eq!(typed_over("tax", "taxf".into(), false), "taxf");
+        // An edit that is not typing after it stays as the field has it.
+        assert_eq!(typed_over("tax", "ta".into(), true), "ta");
+        assert_eq!(typed_over("", "f".into(), true), "f");
     }
 
     #[test]
