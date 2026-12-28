@@ -47,11 +47,5 @@ jobs:
       - name: Tests
         run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace
 
-      - name: Tests skipped by name
-        run: |
-          cargo test --locked --release --workspace -- --ignored --list 2>/dev/null | grep ': test$' | sed 's/: test$//' | while read -r name; do
-            echo "::notice::skipped (#[ignore], needs a real desktop or home folder): $name"
-          done
-
       - name: Third-party licenses are current and compatible
         run: scripts/gen-third-party.py --check
