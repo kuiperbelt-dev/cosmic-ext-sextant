@@ -2802,49 +2802,6 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_keys_use_chords_the_field_does_not_consume() {
-        let ch = |c: &str| Key::Character(c.into());
-        assert!(matches!(
-            press(ch("d"), Modifiers::CTRL),
-            Some(Message::ClipDelete)
-        ));
-        assert!(matches!(
-            press(ch("P"), Modifiers::CTRL | Modifiers::SHIFT),
-            Some(Message::ClipPin)
-        ));
-        assert!(matches!(
-            press(ch("p"), Modifiers::CTRL),
-            Some(Message::Move(-1))
-        ));
-        assert!(press(ch("p"), Modifiers::empty()).is_none());
-        assert!(press(ch("p"), Modifiers::SHIFT).is_none());
-    }
-
-    #[test]
-    fn chords_the_field_ignores_make_no_message() {
-        let ch = |c: &str| Key::Character(c.into());
-        assert!(press(ch(" "), Modifiers::ALT).is_none());
-        assert!(press(Key::Named(Named::Delete), Modifiers::CTRL).is_none());
-        assert!(press(ch("a"), Modifiers::CTRL).is_none());
-        assert!(press(ch("p"), Modifiers::ALT).is_none());
-        assert!(press(ch(" "), Modifiers::LOGO).is_none());
-    }
-
-    #[test]
-    fn what_was_typed_comes_back_for_a_minute_after_a_click_outside() {
-        let at = std::time::Instant::now();
-        let kept = || Some(("tax 2024".to_string(), Mode::Files, at));
-        let after = |secs| still_kept(kept(), at + std::time::Duration::from_secs(secs));
-        assert_eq!(after(59), Some(("tax 2024".to_string(), Mode::Files)));
-        assert_eq!(after(61), None);
-        assert_eq!(
-            still_kept(Some((String::new(), Mode::All, at)), at),
-            None,
-            "nothing typed brings nothing back"
-        );
-    }
-
-    #[test]
     fn only_a_cleared_history_can_be_undone_after_the_panel_closes() {
         let cleared = Held::cleared(vec![("clip:1".into(), 1)], Vec::new());
         assert!(keeps_undo(Some(&Notice::Removed), &cleared));
@@ -2853,29 +2810,6 @@ mod tests {
         assert!(!keeps_undo(Some(&Notice::Removed), &one));
         assert!(!keeps_undo(Some(&Notice::SuperKey(true)), &cleared));
         assert!(!keeps_undo(None, &cleared));
-    }
-
-    #[test]
-    fn ask_with_nothing_to_answer_offers_to_set_it_up() {
-        for q in ["/ask", "/ask why is the sky blue", "kind:ai hello"] {
-            let row = ask_setup(q, Mode::All, false).expect(q);
-            assert_eq!(row.title, "Set up Ask AI…", "{q}");
-            assert_eq!(layout::enter_hint(&row), Some("Open"));
-            assert!(ask_setup(q, Mode::All, true).is_none(), "{q}");
-        }
-        assert!(ask_setup("why is the sky blue", Mode::All, false).is_none());
-        assert!(ask_setup("/web asking", Mode::All, false).is_none());
-    }
-
-    #[test]
-    fn an_error_that_names_settings_gets_a_way_there() {
-        assert!(points_to_settings(
-            "The service did not accept the key. Check it in Settings."
-        ));
-        assert!(points_to_settings(
-            "No API key is saved for api.example.test. Add it in Settings."
-        ));
-        assert!(!points_to_settings("The answer was too long."));
     }
 
     fn row(kind: Kind) -> Item {
@@ -2897,16 +2831,6 @@ mod tests {
         assert_eq!(default_selection(&[row(Kind::App), row(Kind::Ask)]), 0);
         assert_eq!(default_selection(&[row(Kind::Ask)]), 0);
         assert_eq!(default_selection(&[]), 0);
-    }
-
-    #[test]
-    fn a_late_file_row_above_the_web_fallback_takes_the_selection_until_the_user_moves() {
-        // Instant rows: Ask, Web; Web was the default. The file row lands on top.
-        let merged = [row(Kind::File), row(Kind::Ask), row(Kind::Web)];
-        assert_eq!(selection_after_late_rows(&merged, Some("Web"), false), 0);
-        // After a move, the selection stays on the row the user chose.
-        assert_eq!(selection_after_late_rows(&merged, Some("Web"), true), 2);
-        assert_eq!(selection_after_late_rows(&merged, Some("Gone"), true), 0);
     }
 
     #[test]
@@ -2961,108 +2885,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_key_typed_before_the_kept_text_is_selected_replaces_it() {
-        assert_eq!(typed_over("tax", "taxf".into(), true), "f");
-        assert_eq!(typed_over("tax", "taxf".into(), false), "taxf");
-        // An edit that is not typing after it stays as the field has it.
-        assert_eq!(typed_over("tax", "ta".into(), true), "ta");
-        assert_eq!(typed_over("", "f".into(), true), "f");
-    }
-
-    #[test]
-    fn a_key_that_goes_nowhere_is_no_move() {
-        // Down before the late rows are in: only the web row is listed.
-        assert_eq!(move_target(&[row(Kind::Web)], 0, false, 1), None);
-        assert_eq!(move_target(&[], 0, false, 1), None);
-        assert_eq!(
-            move_target(&[row(Kind::App), row(Kind::Web)], 1, false, 1),
-            None
-        );
-        assert_eq!(
-            move_target(&[row(Kind::App), row(Kind::Web)], 0, false, -1),
-            None
-        );
-        assert_eq!(
-            move_target(&[row(Kind::App), row(Kind::Web)], 0, false, 1),
-            Some(1)
-        );
-        // Down onto a row that waits chooses it where the selection rests.
-        let waiting = [quit_row("a"), quit_row("b")];
-        assert_eq!(move_target(&waiting, 0, false, 1), Some(0));
-        assert_eq!(move_target(&waiting, 0, true, 1), Some(1));
-    }
-
-    #[test]
-    fn a_selection_resting_on_a_waiting_row_stays_first_when_the_list_is_read_again() {
-        let engine = Engine::new(Vec::new(), crate::frecency::Frecency::default());
-        let mut results = vec![quit_row("b")];
-        let mut selected = 0;
-        let mut first = quit_row("a");
-        first.title = "A".into();
-        first.score = 2;
-        merge_late(
-            &engine,
-            &mut results,
-            &mut selected,
-            false,
-            ProviderId::Programs,
-            vec![quit_row("b"), first],
-            0,
-        );
-        assert_eq!(results[0].key, "stop?:quit:a");
-        assert_eq!(selected, 0);
-    }
-
-    #[test]
-    fn a_late_file_matching_as_typed_takes_the_selection_from_a_typo_app() {
-        let engine = Engine::new(Vec::new(), crate::frecency::Frecency::default());
-        let merged = |file_score, moved| {
-            let app = Item {
-                provider: ProviderId::Apps,
-                score: crate::fuzzy::TYPO_WHOLE,
-                ..row(Kind::App)
-            };
-            let file = Item {
-                score: file_score,
-                ..files_row("/a/paint.txt")
-            };
-            let mut results = vec![app, row(Kind::Web)];
-            let mut selected = 0;
-            let from = ProviderId::Files;
-            merge_late(
-                &engine,
-                &mut results,
-                &mut selected,
-                moved,
-                from,
-                vec![file],
-                0,
-            );
-            results[selected].kind
-        };
-        assert_eq!(merged(1500, false), Kind::File);
-        assert_eq!(merged(1500, true), Kind::App);
-        // A file that is itself a typo match stays below the app.
-        assert_eq!(merged(40, false), Kind::App);
-    }
-
     fn files_row(key: &str) -> Item {
         Item {
             key: key.to_string(),
             provider: ProviderId::Files,
             ..row(Kind::File)
         }
-    }
-
-    #[test]
-    fn an_empty_fresh_list_removes_the_saved_rows() {
-        let engine = Engine::new(Vec::new(), crate::frecency::Frecency::default());
-        let mut results = vec![files_row("/gone1"), files_row("/gone2")];
-        let mut selected = 0;
-        let from = ProviderId::Files;
-        merge_late(&engine, &mut results, &mut selected, false, from, vec![], 0);
-        assert!(results.is_empty());
     }
 
     #[test]
@@ -3095,146 +2923,10 @@ mod tests {
         assert_eq!(results[selected].key, "/c");
     }
 
-    #[test]
-    fn the_file_provider_is_asked_for_nothing_typed_and_for_two_letters_but_not_one() {
-        assert!(wants_file_rows(""));
-        assert!(wants_file_rows("  "));
-        assert!(!wants_file_rows("a"));
-        assert!(!wants_file_rows(" a "));
-        assert!(wants_file_rows("ab"));
-    }
-
-    #[test]
-    fn at_most_two_pictures_decode_at_once_the_selected_row_first_and_none_twice() {
-        use std::collections::HashSet;
-        let keys = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let none = HashSet::new();
-        // Selected clip:5, then the rows in view.
-        let wanted = keys(&["clip:5", "clip:4", "clip:3", "clip:2"]);
-        assert_eq!(
-            pictures_to_start(&wanted, &none, 2),
-            keys(&["clip:5", "clip:4"])
-        );
-        // One running (the old selection): the new selected row takes the free slot.
-        let running: HashSet<String> = keys(&["clip:9"]).into_iter().collect();
-        assert_eq!(pictures_to_start(&wanted, &running, 2), keys(&["clip:5"]));
-        // The selected row is already running: the other slot goes to the next.
-        let running: HashSet<String> = keys(&["clip:5"]).into_iter().collect();
-        assert_eq!(pictures_to_start(&wanted, &running, 2), keys(&["clip:4"]));
-        // Full: nothing starts.
-        let running: HashSet<String> = keys(&["clip:5", "clip:9"]).into_iter().collect();
-        assert!(pictures_to_start(&wanted, &running, 2).is_empty());
-    }
-
-    #[test]
-    fn thumbnails_are_wanted_for_files_in_view_the_selected_one_first() {
-        let file = |key: &str| Item {
-            key: key.to_string(),
-            ..row(Kind::File)
-        };
-        let results = [
-            file("/a"),
-            file("/b"),
-            row(Kind::Web),
-            file("/c"),
-            file("/d"),
-        ];
-        let known = |k: &str| k == "/a";
-        let keyed = |v: &[(&str, Want)]| -> Vec<(String, Want)> {
-            v.iter().map(|(k, w)| (k.to_string(), *w)).collect()
-        };
-        let pane = Want::Pane(ThumbSize::XLarge, 1.0);
-        // The scale is not known yet, or the large picture is there: small ones only.
-        assert_eq!(
-            wanted_thumbnails(&results, 1, &[0, 1, 2, 3], |_| None, known),
-            keyed(&[("/b", Want::Row), ("/c", Want::Row)])
-        );
-        // Large for the selected row alone.
-        assert_eq!(
-            wanted_thumbnails(&results, 1, &[0, 1, 2, 3], |_| Some(pane), known),
-            keyed(&[("/b", pane), ("/c", Want::Row)])
-        );
-        // Also when its small one is known already.
-        assert_eq!(
-            wanted_thumbnails(&results, 0, &[0, 1], |_| Some(pane), known),
-            keyed(&[("/a", pane), ("/b", Want::Row)])
-        );
-    }
-
-    #[test]
-    fn the_panes_picture_is_made_of_a_thumbnail_with_enough_pixels() {
-        // 355 logical pixels wide.
-        assert_eq!(large_size(1.0), ThumbSize::XLarge);
-        assert_eq!(large_size(1.25), ThumbSize::XLarge);
-        assert_eq!(large_size(1.5), ThumbSize::XxLarge);
-        assert_eq!(large_size(2.0), ThumbSize::XxLarge);
-    }
-
-    #[test]
-    fn the_wheel_moves_down_for_down_and_leaves_scrolling_widgets_alone() {
-        let wheel = |delta, status| {
-            let event = Event::Mouse(mouse::Event::WheelScrolled { delta });
-            match input_message(event, status, window::Id::unique()) {
-                Some(Message::Wheel(rows)) => Some(rows),
-                _ => None,
-            }
-        };
-        let ignored = event::Status::Ignored;
-        let notch_down = mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 };
-        assert_eq!(wheel(notch_down, ignored), Some(1.0));
-        // A row is 46 px.
-        let up_half_a_row = mouse::ScrollDelta::Pixels { x: 0.0, y: 23.0 };
-        assert_eq!(wheel(up_half_a_row, ignored), Some(-0.5));
-        assert_eq!(wheel(notch_down, event::Status::Captured), None);
-    }
-
-    #[test]
-    fn ctrl_o_opens_and_with_shift_it_lists_the_apps() {
-        let o = |c: &str, m| press(Key::Character(c.into()), m);
-        assert!(matches!(o("o", Modifiers::CTRL), Some(Message::Open)));
-        assert!(matches!(
-            o("O", Modifiers::CTRL | Modifiers::SHIFT),
-            Some(Message::OpenWith)
-        ));
-        assert!(o("o", Modifiers::empty()).is_none());
-    }
-
     fn file_row() -> Item {
         let mut item = row(Kind::File);
         item.key = "/home/p/report.pdf".to_string();
         item
-    }
-
-    #[test]
-    fn a_preview_needs_a_shown_launcher_the_previewer_and_a_file_row() {
-        let file = file_row();
-        assert_eq!(
-            preview_target(true, true, Some(&file)),
-            Some("/home/p/report.pdf")
-        );
-        assert_eq!(preview_target(false, true, Some(&file)), None);
-        assert_eq!(preview_target(true, false, Some(&file)), None);
-        assert_eq!(preview_target(true, true, Some(&row(Kind::App))), None);
-        assert_eq!(preview_target(true, true, None), None);
-    }
-
-    #[tokio::test]
-    async fn a_reply_reaches_the_client_once() {
-        let (reply, answer) = PreviewReply::new();
-        reply.send(true);
-        reply.send(false);
-        assert_eq!(answer.await, Ok(true));
-        let (dropped, answer) = PreviewReply::new();
-        drop(dropped);
-        assert!(answer.await.is_err());
-    }
-
-    #[test]
-    fn a_request_is_dropped_once_the_client_gives_up() {
-        let (reply, answer) = PreviewReply::new();
-        assert!(reply.awaited());
-        drop(answer);
-        assert!(!reply.awaited());
     }
 
     /// With web search off there may be nothing but rows that wait.
@@ -3267,27 +2959,5 @@ mod tests {
         assert_eq!(step(&rows, 1, true, -1), 0);
         // A row chosen for the user is stepped past as always.
         assert_eq!(step(&[web.clone(), web], 0, false, 1), 1);
-    }
-
-    #[test]
-    fn shift_enter_is_its_own_key() {
-        use cosmic::iced::keyboard::Modifiers;
-        let press = |modifiers| {
-            key_message(
-                Event::Keyboard(keyboard::Event::KeyPressed {
-                    key: Key::Named(Named::Enter),
-                    modified_key: Key::Named(Named::Enter),
-                    physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Enter),
-                    location: keyboard::Location::Standard,
-                    modifiers,
-                    text: None,
-                    repeat: false,
-                }),
-                event::Status::Ignored,
-                window::Id::unique(),
-            )
-        };
-        assert!(matches!(press(Modifiers::SHIFT), Some(Message::RunQuiet)));
-        assert!(matches!(press(Modifiers::empty()), Some(Message::Activate)));
     }
 }

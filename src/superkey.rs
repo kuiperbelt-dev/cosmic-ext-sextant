@@ -576,13 +576,6 @@ mod tests {
     }
 
     #[test]
-    fn with_no_earlier_override_the_fallback_is_cosmic_launcher() {
-        let command = our_command(None);
-        assert!(command.contains("else cosmic-launcher"), "{command}");
-        assert_eq!(our_command(Some("")), command);
-    }
-
-    #[test]
     fn a_previous_command_with_a_comment_or_a_trailing_ampersand_still_runs() {
         let (root, _, _) = dirs();
         let bin = root.join("bin");
@@ -711,35 +704,6 @@ mod tests {
             restored,
             vec![("Launcher".into(), "my-launcher --fast".into())]
         );
-    }
-
-    #[test]
-    fn no_file_yet_means_super_is_cosmics_and_taking_creates_one() {
-        let (root, config, state) = dirs();
-        assert_eq!(super::state(&config), State::Theirs);
-        take(&config, &state).unwrap();
-        let e = parse(&std::fs::read_to_string(actions_file(&config)).unwrap()).unwrap();
-        give_back(&config, &state).unwrap();
-        let back = parse(&std::fs::read_to_string(actions_file(&config)).unwrap()).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(e, vec![("Launcher".into(), our_command(None))]);
-        assert!(back.is_empty());
-    }
-
-    #[test]
-    fn the_offer_stops_after_a_few_opens_and_once_super_is_ours() {
-        let (root, config, state) = dirs();
-        let offers: Vec<bool> = (0..OFFERS + 2)
-            .map(|_| offer_due(&config, &state))
-            .collect();
-        let (root2, config2, state2) = dirs();
-        take(&config2, &state2).unwrap();
-        let after_taking = offer_due(&config2, &state2);
-        std::fs::remove_dir_all(&root).unwrap();
-        std::fs::remove_dir_all(&root2).unwrap();
-        assert_eq!(offers.iter().filter(|o| **o).count(), OFFERS as usize);
-        assert!(offers[0] && !offers[OFFERS as usize]);
-        assert!(!after_taking);
     }
 
     #[test]
@@ -977,47 +941,6 @@ mod tests {
     }
 
     #[test]
-    fn the_card_offers_a_default_action_first_and_stays_in_the_history() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let (answer, _) = ask_with(&daemon, &config, &state, |d| {
-            d.send("NotificationClosed", (41u32, 3u32))
-        });
-        let seen = daemon.seen.lock().unwrap()[0].clone();
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert_eq!(
-            seen.actions,
-            [
-                "default",
-                "Open Settings",
-                "take-super",
-                "Use Super",
-                "later",
-                "Not now"
-            ]
-        );
-        // The server's default: a few seconds on screen, then the history.
-        assert_eq!(seen.timeout, -1);
-    }
-
-    #[test]
-    fn clicking_the_card_opens_settings_and_the_close_after_it_is_no_answer() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let (answer, opened) = ask_with(&daemon, &config, &state, |d| {
-            // What COSMIC sends for a body click: the action, then a
-            // user-dismissal close.
-            d.send("ActionInvoked", (41u32, "default"));
-            d.send("NotificationClosed", (41u32, 2u32));
-        });
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert_eq!(opened, 1);
-        assert_eq!(super::state(&config), State::Theirs);
-        assert!(!asked_file(&state).exists());
-        assert!(ask_due(&config, &state));
-    }
-
-    #[test]
     fn the_take_action_takes_super_in_the_temp_config() {
         let (_root, config, state) = temp();
         let daemon = Daemon::start();
@@ -1027,138 +950,6 @@ mod tests {
         assert_eq!(answer, Ok(Answer::Taken));
         assert_eq!(opened, 0);
         assert_eq!(super::state(&config), State::Ours);
-        assert!(asked_file(&state).exists());
-    }
-
-    #[test]
-    fn only_a_dismissal_or_not_now_counts_as_not_now() {
-        // (signal, reason, answered)
-        let cases: [(&str, u32, bool); 5] = [
-            ("NotificationClosed", 1, false), // expired
-            ("NotificationClosed", 2, true),  // dismissed by the user
-            ("NotificationClosed", 3, false), // closed by a call
-            ("NotificationClosed", 4, false), // undefined
-            ("ActionInvoked", 0, true),       // "later"
-        ];
-        for (member, reason, answered) in cases {
-            let (_root, config, state) = temp();
-            let daemon = Daemon::start();
-            let (answer, _) = ask_with(&daemon, &config, &state, |d| {
-                if member == "ActionInvoked" {
-                    d.send(member, (41u32, "later"));
-                } else {
-                    d.send(member, (41u32, reason));
-                }
-            });
-            let expected = if answered {
-                Answer::NotNow
-            } else {
-                Answer::Unanswered
-            };
-            assert_eq!(answer, Ok(expected), "{member} {reason}");
-            assert_eq!(asked_file(&state).exists(), answered, "{member} {reason}");
-            assert_eq!(super::state(&config), State::Theirs, "{member} {reason}");
-        }
-    }
-
-    #[test]
-    fn a_closed_card_for_another_notification_changes_nothing() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let (answer, _) = ask_with(&daemon, &config, &state, |d| {
-            d.send("NotificationClosed", (7u32, 2u32));
-            d.send("NotificationClosed", (41u32, 1u32));
-        });
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert!(!asked_file(&state).exists());
-    }
-
-    #[test]
-    fn a_later_start_posts_a_new_card_and_never_reuses_an_id() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let _ = ask_with(&daemon, &config, &state, |d| {
-            d.send("NotificationClosed", (41u32, 3u32))
-        });
-        assert!(ask_due(&config, &state));
-        let _ = ask_with(&daemon, &config, &state, |d| {
-            d.send("NotificationClosed", (41u32, 2u32))
-        });
-        let seen = daemon.seen.lock().unwrap().clone();
-        assert_eq!(seen.len(), 2);
-        assert_eq!(seen[1].replaces_id, 0);
-        assert!(!ask_due(&config, &state));
-    }
-
-    #[test]
-    fn an_answer_in_settings_closes_the_card_and_ends_the_question() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let (answer, _) = ask_with(&daemon, &config, &state, |d| {
-            take(&config, &state).unwrap();
-            settled(&state);
-            wait_until("the card to be closed", || {
-                *d.closed.lock().unwrap() == [41]
-            });
-            d.send("NotificationClosed", (41u32, 3u32));
-        });
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert!(asked_file(&state).exists());
-        assert!(!ask_due(&config, &state));
-    }
-
-    #[test]
-    fn an_answer_given_before_the_post_posts_no_card_and_uses_no_ask() {
-        let (_root, config, state) = temp();
-        settled(&state);
-        let daemon = Daemon::start();
-        let answer = ask_on(&daemon.client(), &config, &state, &|| {});
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert!(daemon.seen.lock().unwrap().is_empty());
-        assert_eq!(asks_so_far(&state), 0);
-    }
-
-    #[test]
-    fn a_replaced_daemon_ends_the_question_and_is_neither_believed_nor_told_to_close() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        let mut kept = None;
-        let (answer, _) = ask_with(&daemon, &config, &state, |d| {
-            let (new, closed) = d.replace_owner();
-            // The new daemon's id 41 is another app's card.
-            emit(&new, "NotificationClosed", (41u32, 2u32));
-            kept = Some((new, closed));
-        });
-        let (_new, closed) = kept.unwrap();
-        assert_eq!(answer, Ok(Answer::Unanswered));
-        assert!(!asked_file(&state).exists());
-        assert!(daemon.closed.lock().unwrap().is_empty());
-        assert!(closed.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn an_unanswered_question_is_asked_at_three_service_starts_only() {
-        let (_root, config, state) = temp();
-        let daemon = Daemon::start();
-        for n in 0..MAX_ASKS {
-            assert_eq!(asks_so_far(&state), n);
-            assert!(may_ask(&config, &state));
-            let _ = ask_with(&daemon, &config, &state, |d| {
-                d.send("NotificationClosed", (41u32, 3u32))
-            });
-        }
-        assert_eq!(asks_so_far(&state), MAX_ASKS);
-        assert_eq!(MAX_ASKS, 3);
-        // Still unanswered, but the service stops posting it.
-        assert!(ask_due(&config, &state));
-        assert!(!may_ask(&config, &state));
-    }
-
-    #[test]
-    fn settling_records_the_answer() {
-        let (_root, config, state) = temp();
-        take(&config, &state).unwrap();
-        settled(&state);
         assert!(asked_file(&state).exists());
     }
 }

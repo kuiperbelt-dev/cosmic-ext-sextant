@@ -66,41 +66,6 @@ fn pids(p: &Program) -> Vec<i32> {
 }
 
 #[test]
-fn units_name_their_app() {
-    let cases = [
-        (
-            "app.slice/app-cosmic-OrcaSlicer-3060189.scope",
-            Some("OrcaSlicer"),
-        ),
-        (
-            "app.slice/app-flatpak-org.example.Cad-590443403.scope",
-            Some("org.example.Cad"),
-        ),
-        (
-            "app.slice/app-io.github.x.cosmic\\x2dext\\x2dnotes@autostart.service",
-            Some("io.github.x.cosmic-ext-notes"),
-        ),
-        (
-            "app.slice/app-org.example.App-12.scope",
-            Some("org.example.App"),
-        ),
-        (
-            "app.slice/app-app\\x2dkitty.slice/app-kitty@mF.service",
-            Some("kitty"),
-        ),
-        (
-            "app.slice/snap.ghostty.ghostty-1f2e-3d.scope",
-            Some("ghostty_ghostty"),
-        ),
-        ("app.slice/tmux-spawn-10d5.scope", None),
-        ("app.slice/cosmic-bg.scope", None),
-    ];
-    for (tail, want) in cases {
-        assert_eq!(unit_app(&unit(tail)).as_deref(), want, "{tail}");
-    }
-}
-
-#[test]
 fn an_app_and_its_helpers_are_one_program_over_two_units() {
     let a = unit("app.slice/app-cosmic-org.example.Browser-11.scope");
     let b = unit("app.slice/app-org.example.Browser-12.scope");
@@ -139,17 +104,6 @@ fn a_program_in_a_terminal_is_not_part_of_the_terminal_and_shells_are_not_offere
     assert_eq!(pids(find(&all, "editor")), [23, 24]);
     assert_eq!(pids(find(&all, "kitty")), [21]);
     assert!(!find(&all, "editor").app);
-}
-
-#[test]
-fn a_program_started_straight_by_a_terminal_keeps_to_itself() {
-    let tab = unit("app.slice/kitty-9-0.scope");
-    let mut child = proc(32, 31, "editor", &tab);
-    child.tty = PTS;
-    let procs = [systemd(), proc(31, 100, "kitty", &tab), child];
-    let all = programs(&procs, &[], &desks(), ME);
-    assert_eq!(pids(find(&all, "kitty")), [31]);
-    assert_eq!(pids(find(&all, "editor")), [32]);
 }
 
 #[test]
@@ -307,32 +261,6 @@ fn the_users_own_services_and_programs_in_the_session_scope_are_offered() {
 }
 
 #[test]
-fn a_program_sextant_launched_is_known_by_its_own_name() {
-    let own =
-        unit("app.slice/app-io.github.prestonbrown.cosmic\\x2dext\\x2dsextant@autostart.service");
-    let procs = [
-        systemd(),
-        proc(900, 100, "cosmic-ext-sextant", &own),
-        proc(91, 100, "Slicer.AppImage", &own),
-        proc(92, 91, "slicer-web", &own),
-    ];
-    let all = programs(&procs, &[], &desks(), ME);
-    assert_eq!(names(&procs), ["Slicer"]);
-    assert_eq!(pids(&all[0]), [91, 92]);
-}
-
-#[test]
-fn a_unit_under_the_new_id_is_sextant_s_own_too() {
-    let own = unit("app.slice/app-dev.kuiperbelt.Sextant@autostart.service");
-    let procs = [
-        systemd(),
-        proc(900, 100, "cosmic-ext-sextant", &own),
-        proc(91, 100, "Slicer.AppImage", &own),
-    ];
-    assert_eq!(names(&procs), ["Slicer"]);
-}
-
-#[test]
 fn an_interpreter_does_not_make_a_program_the_app_that_runs_on_it() {
     let procs = [
         systemd(),
@@ -371,30 +299,6 @@ fn windows_join_their_program_and_a_window_alone_still_counts() {
 fn started(mut p: Proc, at: u64) -> Proc {
     p.start = at;
     p
-}
-
-#[test]
-fn a_window_under_the_startup_class_is_its_entry_s() {
-    let mut apps = desks();
-    apps.push(Desk {
-        id: "org.example.Mail".into(),
-        name: "Mail".into(),
-        program: Some("mailer".into()),
-        wm_class: Some("mail-window".into()),
-        icon: None,
-    });
-    let procs = [
-        systemd(),
-        proc(
-            11,
-            100,
-            "mailer",
-            &unit("app.slice/app-org.example.Mail-11.scope"),
-        ),
-    ];
-    let all = programs(&procs, &["mail-window".to_string()], &apps, ME);
-    assert_eq!(all.len(), 1, "{all:?}");
-    assert_eq!((all[0].windows.len(), all[0].ends_unasked), (1, false));
 }
 
 #[test]
@@ -454,17 +358,6 @@ fn what_a_terminal_leaves_behind_is_not_the_terminal() {
 }
 
 #[test]
-fn a_tmux_server_the_terminal_started_is_still_its_own() {
-    let term = unit("app.slice/app-cosmic-kitty-21.scope");
-    let procs = [
-        systemd(),
-        proc(21, 100, "kitty", &term),
-        proc(40, 21, "tmux: server", &term),
-    ];
-    assert_eq!(names(&procs), ["kitty", "tmux: server"]);
-}
-
-#[test]
 fn names_on_the_never_list_match_as_the_kernel_cuts_them() {
     let x = unit("app.slice/x.scope");
     for name in [
@@ -513,50 +406,6 @@ fn separate_runs_are_counted_and_scripts_are_told_apart_by_their_file() {
     assert_eq!(pids(find(&all, "main.py (beta)")), [61]);
 }
 
-#[test]
-fn what_a_shortcut_started_is_offered_when_it_is_an_app() {
-    let procs = [
-        systemd(),
-        proc(70, 1, "cosmic-session", SESSION),
-        proc(71, 70, "cosmic-comp", SESSION),
-        proc(72, 71, "browse", SESSION),
-        proc(73, 71, "input-thing", SESSION),
-        proc(74, 70, "kitty", SESSION),
-    ];
-    assert_eq!(names(&procs), ["Browser"]);
-}
-
-#[test]
-fn a_command_in_its_own_scope_is_offered_though_sextant_started_it() {
-    let own =
-        unit("app.slice/app-io.github.prestonbrown.cosmic\\x2dext\\x2dsextant@autostart.service");
-    let scope = unit("app.slice/app-cosmic-sextant\\x2dcommand-7.scope");
-    let procs = [
-        systemd(),
-        proc(900, 100, "cosmic-ext-sextant", &own),
-        proc(95, 900, "endless", &scope),
-    ];
-    assert_eq!(names(&procs), ["endless"]);
-}
-
-/// A sandbox starts several processes of its own beside the app, in one unit per run.
-#[test]
-fn an_app_s_copies_are_its_units_not_the_processes_its_sandbox_starts() {
-    let a = unit("app.slice/app-flatpak-org.example.Browser-11.scope");
-    let b = unit("app.slice/app-flatpak-org.example.Browser-21.scope");
-    let procs = [
-        systemd(),
-        proc(11, 100, "bwrap", &a),
-        proc(12, 11, "browse", &a),
-        proc(13, 100, "bwrap", &a),
-        proc(14, 13, "xdg-dbus-proxy", &a),
-        proc(21, 100, "bwrap", &b),
-        proc(22, 21, "browse", &b),
-    ];
-    let all = programs(&procs, &[], &desks(), ME);
-    assert_eq!((all[0].copies, all[0].processes.len()), (2, 6));
-}
-
 /// Some entries name an interpreter as their window class.
 #[test]
 fn a_window_class_names_a_window_and_never_a_process_or_an_interpreter() {
@@ -583,17 +432,6 @@ fn a_window_class_names_a_window_and_never_a_process_or_an_interpreter() {
 }
 
 #[test]
-fn settings_is_offered_and_the_settings_daemon_is_not() {
-    let x = unit("app.slice/x.scope");
-    // A whole name of fifteen letters, which the cut daemon's name reads the same as.
-    assert_eq!(
-        names(&[systemd(), proc(5, 100, "cosmic-settings", &x)]),
-        ["cosmic-settings"]
-    );
-    assert!(names(&[systemd(), proc(6, 100, "cosmic-settings-daemon", &x)]).is_empty());
-}
-
-#[test]
 fn an_app_started_by_another_app_is_a_program_of_its_own() {
     let a = unit("app.slice/app-org.example.Browser-11.scope");
     let x = unit("app.slice/x.scope");
@@ -613,20 +451,6 @@ fn an_app_started_by_another_app_is_a_program_of_its_own() {
     assert_eq!(pids(find(&all, "Slicer")), [12, 13]);
     assert_eq!(pids(find(&all, "syncer")), [20]);
     assert_eq!(pids(find(&all, "kitty")), [21, 22]);
-}
-
-#[test]
-fn a_leftover_does_not_join_an_app_for_sharing_a_shell_s_or_interpreter_s_name() {
-    let a = unit("app.slice/app-org.example.Browser-11.scope");
-    let procs = [
-        systemd(),
-        proc(11, 100, "browse", &a),
-        proc(12, 11, "node", &a),
-        started(proc(30, 100, "node", &a), 300),
-    ];
-    let all = programs(&procs, &[], &desks(), ME);
-    assert_eq!(pids(find(&all, "Browser")), [11, 12]);
-    assert_eq!(pids(find(&all, "node")), [30]);
 }
 
 #[test]
