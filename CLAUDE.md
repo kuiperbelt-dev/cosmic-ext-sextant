@@ -11,7 +11,7 @@ answering keys within a few milliseconds.
 
 - `src/app.rs`: the libcosmic app: surface lifecycle, selection, keys, scroll.
 - `src/view.rs`: widgets. Colors come from `Palette` (the active COSMIC theme).
-- `src/layout.rs`: pure, unit-tested sizing and grouping; every size constant lives here.
+- `src/layout.rs`: pure sizing and grouping; every size constant lives here.
 - `src/engine.rs`, `fuzzy.rs`, `frecency.rs`, `history.rs`: query fan-out and ranking.
 - `src/providers/`: one file per result source (apps, windows, files, answers, web, …).
   `src/clipboard/`, `src/accounts/` (Evolution Data Server), `src/ai.rs` and `src/ai/` (Ask AI: a table of
@@ -22,7 +22,7 @@ answering keys within a few milliseconds.
 
 ```sh
 cargo build --release
-just test        # cargo test --release --workspace + the speed-log parser's tests
+just test        # cargo test --release --workspace
 just fmt         # cargo fmt --check
 cargo clippy     # no new warnings in files you touched
 just gate        # speed gate in vdesk: show p95 ≤ 50 ms, key-to-redraw p95 ≤ 25 ms
@@ -72,8 +72,7 @@ libcosmic here uses the tiny-skia software renderer, so each redraw costs pixels
 
 ## Conventions
 
-- Sizes go in `layout.rs` as named constants, with pure functions and unit tests where
-  there is logic. Colors come from the `Palette`, never literals.
+- Sizes go in `layout.rs` as named constants, with pure functions. Colors come from the `Palette`, never literals.
 - Tests use hand-written expected values, never values
   computed by the code under test.
 - Results that arrive late never move the selected row.
