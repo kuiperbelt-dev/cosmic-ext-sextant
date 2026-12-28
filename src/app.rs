@@ -1269,7 +1269,9 @@ impl Sextant {
             Message::Query(q) => {
                 let started = std::time::Instant::now();
                 self.recall = None;
-                self.query = q;
+                // Typed before the kept text could be selected: it replaces that text.
+                let due = std::mem::take(&mut self.select_kept);
+                self.query = typed_over(&self.query, q, due);
                 self.stop_ai();
                 let files = self.refresh();
                 if self.trace {
@@ -1302,8 +1304,7 @@ impl Sextant {
                 self.refresh()
             }
             Message::Move(by) => {
-                let to = step(&self.results, self.selected, self.moved, by);
-                self.move_selection(to as i32 - self.selected as i32);
+                self.move_by(by);
                 Task::none()
             }
             // An answer covers the list.
@@ -1312,8 +1313,7 @@ impl Sextant {
                 let (by, rest) = layout::wheel_rows(self.wheel, rows);
                 self.wheel = rest;
                 if by != 0 {
-                    let to = step(&self.results, self.selected, self.moved, by);
-                    self.move_selection(to as i32 - self.selected as i32);
+                    self.move_by(by);
                 }
                 Task::none()
             }
@@ -1823,6 +1823,13 @@ impl Sextant {
         self.commands.record_typed(&self.query, command)
     }
 
+    /// Moves the selection for a key or the wheel.
+    fn move_by(&mut self, by: i32) {
+        if let Some(to) = move_target(&self.results, self.selected, self.moved, by) {
+            self.move_selection(to as i32 - self.selected as i32);
+        }
+    }
+
     fn move_selection(&mut self, by: i32) {
         self.recall = None;
         self.moved = true;
@@ -2078,7 +2085,10 @@ impl Sextant {
             // Tab would move the keyboard to the pane's buttons, which take
             // Enter as well as the list.
             .on_tab(Message::Done)
-            .on_unfocus(Message::Unfocused);
+            .on_unfocus(Message::Unfocused)
+            // Focused as soon as it is built: keys that come with the keyboard, before
+            // any focus task can run, are typed into it.
+            .always_active();
         let field = view::search_field(input, self.preview_key.clone(), &self.reenter_text_input);
         let mut body = widget::Column::new()
             .height(Length::Fill)
@@ -2537,6 +2547,25 @@ fn step(results: &[Item], selected: usize, moved: bool, by: i32) -> usize {
     (selected as i32 + by - i32::from(resting)).clamp(0, last) as usize
 }
 
+/// The query after the field reports `new`. While the text that came back is still waiting
+/// to be selected, what is typed after it replaces it.
+fn typed_over(kept: &str, new: String, waiting: bool) -> String {
+    match new.strip_prefix(kept) {
+        Some(typed) if waiting && !kept.is_empty() && !typed.is_empty() => typed.to_string(),
+        _ => new,
+    }
+}
+
+/// Where a key or the wheel moving `by` puts the selection; None when it changes nothing, so
+/// it does not count as the user's choice.
+fn move_target(results: &[Item], selected: usize, moved: bool, by: i32) -> Option<usize> {
+    let to = step(results, selected, moved, by);
+    // Down onto a row that waits chooses it without going anywhere.
+    let chooses = by > 0 && !moved && chosen(results, selected, moved).is_none();
+    let changes = !results.is_empty() && (to != selected || chooses);
+    changes.then_some(to)
+}
+
 pub fn default_selection(results: &[Item]) -> usize {
     // The web search is no stand-in for a program to stop, nor for something to throw away.
     let stopping = results
@@ -2613,12 +2642,17 @@ fn merge_late(
 ) {
     let key = results.get(*selected).map(|i| i.key.clone());
     let on_replaced = results.get(*selected).is_some_and(|i| i.provider == from);
+    // Enter does nothing on a row that waits, so resting on one keeps nothing.
+    let waiting = !moved
+        && results
+            .get(*selected)
+            .is_some_and(crate::providers::cautious);
     engine.merge_from(results, from, items, now);
     // The target row is chosen from the ranking, then found again among the
     // grouped rows.
     let kept = key
         .as_deref()
-        .filter(|_| on_replaced)
+        .filter(|_| on_replaced && !waiting)
         .and_then(|k| results.iter().position(|i| i.key == k));
     let target = results
         .get(kept.unwrap_or_else(|| selection_after_late_rows(results, key.as_deref(), moved)))
@@ -2916,6 +2950,67 @@ mod tests {
             vec![late],
             0,
         );
+        assert_eq!(selected, 0);
+    }
+
+    fn quit_row(name: &str) -> Item {
+        Item {
+            key: format!("stop?:quit:{name}"),
+            provider: ProviderId::Programs,
+            ..row(Kind::Quit)
+        }
+    }
+
+    #[test]
+    fn a_key_typed_before_the_kept_text_is_selected_replaces_it() {
+        assert_eq!(typed_over("tax", "taxf".into(), true), "f");
+        assert_eq!(typed_over("tax", "taxf".into(), false), "taxf");
+        // An edit that is not typing after it stays as the field has it.
+        assert_eq!(typed_over("tax", "ta".into(), true), "ta");
+        assert_eq!(typed_over("", "f".into(), true), "f");
+    }
+
+    #[test]
+    fn a_key_that_goes_nowhere_is_no_move() {
+        // Down before the late rows are in: only the web row is listed.
+        assert_eq!(move_target(&[row(Kind::Web)], 0, false, 1), None);
+        assert_eq!(move_target(&[], 0, false, 1), None);
+        assert_eq!(
+            move_target(&[row(Kind::App), row(Kind::Web)], 1, false, 1),
+            None
+        );
+        assert_eq!(
+            move_target(&[row(Kind::App), row(Kind::Web)], 0, false, -1),
+            None
+        );
+        assert_eq!(
+            move_target(&[row(Kind::App), row(Kind::Web)], 0, false, 1),
+            Some(1)
+        );
+        // Down onto a row that waits chooses it where the selection rests.
+        let waiting = [quit_row("a"), quit_row("b")];
+        assert_eq!(move_target(&waiting, 0, false, 1), Some(0));
+        assert_eq!(move_target(&waiting, 0, true, 1), Some(1));
+    }
+
+    #[test]
+    fn a_selection_resting_on_a_waiting_row_stays_first_when_the_list_is_read_again() {
+        let engine = Engine::new(Vec::new(), crate::frecency::Frecency::default());
+        let mut results = vec![quit_row("b")];
+        let mut selected = 0;
+        let mut first = quit_row("a");
+        first.title = "A".into();
+        first.score = 2;
+        merge_late(
+            &engine,
+            &mut results,
+            &mut selected,
+            false,
+            ProviderId::Programs,
+            vec![quit_row("b"), first],
+            0,
+        );
+        assert_eq!(results[0].key, "stop?:quit:a");
         assert_eq!(selected, 0);
     }
 

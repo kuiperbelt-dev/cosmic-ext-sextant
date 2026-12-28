@@ -654,14 +654,7 @@ pub fn list<'a>(
     files_heading: &str,
 ) -> Element<'a, Message> {
     let mut column = widget::Column::new();
-    let mut used = 0;
-    for entry in &entries[top.min(entries.len())..] {
-        // Only whole lines: a line that would be cut at the bottom is left out.
-        let line = layout::entry_height(*entry);
-        if used + line > height {
-            break;
-        }
-        used += line;
+    for entry in layout::lines_drawn(entries, top, height) {
         column = column.push(match *entry {
             Entry::Header(Section::Files) => header(pal, files_heading),
             Entry::Header(section) => header(pal, section.label()),
