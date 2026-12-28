@@ -1,4 +1,4 @@
-<img src="https://kuiperbelt.dev/img/app-sextant.svg" alt="" width="96" align="right">
+<img src="res/dev.kuiperbelt.Sextant.svg" alt="" width="96" align="right">
 
 # Sextant
 
