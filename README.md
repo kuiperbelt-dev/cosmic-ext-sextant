@@ -4,7 +4,7 @@
 
 The search box you miss from your Mac or Windows PC, on steroids. Open an app or a file, run a quick command, do some math, get back what you copied an hour ago or ask your AI a question, without taking your hands off the keyboard.
 
-[Manual](docs/MANUAL.md) · [kuiperbelt.dev/sextant](https://kuiperbelt.dev/sextant/) · [What's new](CHANGELOG.md)
+[Manual](https://kuiperbelt.dev/sextant/manual/) · [kuiperbelt.dev/sextant](https://kuiperbelt.dev/sextant/) · [What's new](CHANGELOG.md)
 
 ![Search results for "lake": an open window, an app and files, with the selected photo in the preview pane](docs/images/launcher.png)
 
