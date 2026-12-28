@@ -42,19 +42,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Apps and open windows</caption>
-      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/launcher.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/launcher.png</image>
     </screenshot>
     <screenshot>
       <caption>A unit conversion</caption>
-      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/convert.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/convert.png</image>
     </screenshot>
     <screenshot>
       <caption>Clipboard history with a preview</caption>
-      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/clipboard.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/clipboard.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings</caption>
-      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/v0.5.0/docs/images/settings.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/settings.png</image>
     </screenshot>
   </screenshots>
 
@@ -74,7 +74,7 @@
   </provides>
 
   <releases>
-    <release version="0.8.1" date="2026-12-26">
+    <release version="0.8.1" date="2026-12-27">
       <description>
         <p>Web searches and the settings window.</p>
         <ul>

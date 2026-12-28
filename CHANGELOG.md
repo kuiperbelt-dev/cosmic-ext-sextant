@@ -1,6 +1,6 @@
 # Sextant changelog
 
-## 0.8.1 (not released yet)
+## 0.8.1 (2026-12-27)
 
 - Messages in plain words.
 - A new icon and a new app ID, dev.kuiperbelt.Sextant. Your settings and picks come along.
