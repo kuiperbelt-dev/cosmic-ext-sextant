@@ -306,16 +306,27 @@ pub fn rows_in_view(entries: &[Entry], heights: &[u32], top: usize, avail: u32) 
     rows.max(1)
 }
 
-/// The result rows among the lines drawn from `top` in an area of `height`:
-/// whole lines only.
-pub fn rows_drawn(entries: &[Entry], top: usize, height: u32) -> Vec<usize> {
+/// The lines drawn from `top` in an area of `height`: whole lines only, and no heading
+/// without the line under it.
+pub fn lines_drawn(entries: &[Entry], top: usize, height: u32) -> &[Entry] {
+    let from = &entries[top.min(entries.len())..];
     let mut used = 0;
-    entries[top.min(entries.len())..]
+    let n = from
         .iter()
         .take_while(|e| {
             used += entry_height(**e);
             used <= height
         })
+        .count();
+    let bare = n > 0 && matches!(from[n - 1], Entry::Header(_));
+    &from[..n - usize::from(bare)]
+}
+
+/// The result rows among the lines drawn from `top` in an area of `height`:
+/// whole lines only.
+pub fn rows_drawn(entries: &[Entry], top: usize, height: u32) -> Vec<usize> {
+    lines_drawn(entries, top, height)
+        .iter()
         .filter_map(|e| match e {
             Entry::Row(i) => Some(*i),
             Entry::Header(_) => None,
@@ -1069,6 +1080,26 @@ mod tests {
         assert_eq!(keep_visible(&h, 5, 4, 4, 150), 4);
         // A header (4) and its row (5) must both be in view with row 6 below.
         assert_eq!(keep_visible(&h, 0, 4, 5, 76), 4);
+    }
+
+    #[test]
+    fn a_heading_is_drawn_only_with_the_row_under_it() {
+        use Entry::{Header, Row};
+        let lines = [
+            Header(Section::Apps),
+            Row(0),
+            Header(Section::Files),
+            Row(1),
+        ];
+        // Heading 28 and row 46 make 74 a section; the second one ends at 148.
+        assert_eq!(lines_drawn(&lines, 0, 148), lines);
+        // Room for the second heading alone, and for all but one pixel of its row.
+        assert_eq!(lines_drawn(&lines, 0, 102), &lines[..2]);
+        assert_eq!(lines_drawn(&lines, 0, 147), &lines[..2]);
+        // Scrolled to a heading that does not fit with its row.
+        assert!(lines_drawn(&lines, 2, 73).is_empty());
+        // A row needs no row after it.
+        assert_eq!(lines_drawn(&lines, 1, 46), &lines[1..2]);
     }
 
     #[test]
