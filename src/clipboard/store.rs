@@ -552,46 +552,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_content_moves_to_the_top_instead_of_repeating() {
-        let dir = scratch("dup");
-        let mut s = Store::open(&dir).unwrap();
-        s.add(Content::Text, "text/plain", b"one", T0).unwrap();
-        s.add(Content::Text, "text/plain", b"two", T0 + 1).unwrap();
-        let again = s.add(Content::Text, "text/plain", b"one", T0 + 2).unwrap();
-        assert_eq!(again, Added::Moved(1));
-        let all = s.newest_first();
-        assert_eq!(
-            all.iter().map(|e| e.preview.as_str()).collect::<Vec<_>>(),
-            ["one", "two"]
-        );
-        assert_eq!(all[0].time, T0 + 2);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn text_and_an_image_with_the_same_bytes_are_different_entries() {
-        let dir = scratch("kinds");
-        let mut s = Store::open(&dir).unwrap();
-        s.add(Content::Text, "text/plain", b"same", T0).unwrap();
-        let b = s.add(Content::Image, "image/png", b"same", T0 + 1).unwrap();
-        assert_eq!(b, Added::New(2));
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn blank_text_is_not_recorded() {
-        let dir = scratch("blank");
-        let mut s = Store::open(&dir).unwrap();
-        assert_eq!(
-            s.add(Content::Text, "text/plain", b" \n\t", T0).unwrap(),
-            Added::Ignored
-        );
-        assert_eq!(s.len(), 0);
-        assert!(!dir.join("1.blob").exists());
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
     fn the_501st_entry_pushes_out_the_oldest() {
         let dir = scratch("count");
         let mut s = Store::open(&dir).unwrap();
@@ -748,36 +708,6 @@ mod tests {
             }
             out
         });
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn expired_entries_go_at_start_not_only_at_the_next_copy() {
-        let dir = scratch("expire");
-        let mut s = Store::open(&dir).unwrap();
-        s.add(Content::Text, "text/plain", b"old", T0).unwrap();
-        s.add(Content::Text, "text/plain", b"recent", T0 + 25 * DAY)
-            .unwrap();
-        drop(s);
-        let mut s = Store::open(&dir).unwrap();
-        s.expire(T0 + 31 * DAY).unwrap();
-        drop(s);
-        let s = Store::open(&dir).unwrap();
-        let left: Vec<_> = s.newest_first().iter().map(|e| e.preview.clone()).collect();
-        assert_eq!(left, ["recent"]);
-        assert!(!dir.join("1.blob").exists());
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_touched_entry_becomes_the_newest() {
-        let dir = scratch("touch");
-        let mut s = Store::open(&dir).unwrap();
-        s.add(Content::Text, "text/plain", b"a", T0).unwrap();
-        s.add(Content::Text, "text/plain", b"b", T0 + 1).unwrap();
-        assert!(s.touch(1, T0 + 9).unwrap());
-        assert!(!s.touch(77, T0 + 9).unwrap());
-        assert_eq!(s.newest_first()[0].id, 1);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

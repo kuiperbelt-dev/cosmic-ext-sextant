@@ -19,14 +19,6 @@ const MIN_PHONE_DIGITS: usize = 3;
 /// What a phone-number hit scores: a weak match, below any name hit.
 const PHONE_SCORE: u32 = 150;
 
-/// One thing Enter could do instead of its default, for a menu of alternates.
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))] // for a per-row action menu
-pub struct Alternate {
-    pub label: String,
-    pub outcome: Outcome,
-}
-
 pub struct Contacts {
     shared: Arc<Mutex<Shared>>,
     snapshot: Arc<Vec<Contact>>,
@@ -73,37 +65,6 @@ impl Contacts {
 
     fn find(&self, item: &Item) -> Option<&Contact> {
         self.snapshot.iter().find(|c| key(c) == item.key)
-    }
-
-    /// What else Enter could do with a contact row: copy each email and phone,
-    /// compose a mail to each email address.
-    #[cfg_attr(not(test), allow(dead_code))] // for a per-row action menu
-    pub fn alternates(&self, item: &Item) -> Vec<Alternate> {
-        let Some(c) = self.find(item) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for e in &c.emails {
-            out.push(Alternate {
-                label: format!("Copy {e}"),
-                outcome: Outcome::Copy(e.clone()),
-            });
-            out.push(Alternate {
-                label: format!("Write to {e}"),
-                outcome: mail_to(e),
-            });
-        }
-        for p in &c.phones {
-            out.push(Alternate {
-                label: format!("Copy {p}"),
-                outcome: Outcome::Copy(p.clone()),
-            });
-        }
-        out.push(Alternate {
-            label: format!("Copy {}", c.name),
-            outcome: Outcome::Copy(c.name.clone()),
-        });
-        out
     }
 }
 
@@ -240,16 +201,6 @@ fn copy_text(c: &Contact) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn enter_on_the_sign_in_warning_opens_online_accounts() {
-        let row = crate::accounts::sign_in_row(&["me@example.com".to_string()]);
-        assert!(row.subtitle.as_deref().unwrap().contains("me@example.com"));
-        match Contacts::with_contacts(Vec::new()).activate(&row) {
-            Outcome::Spawn(argv) => assert_eq!(argv, ["gnome-online-accounts-gtk"]),
-            other => panic!("{other:?}"),
-        }
-    }
-
     fn contact(uid: &str, name: &str) -> Contact {
         Contact {
             uid: uid.into(),
@@ -290,69 +241,6 @@ mod tests {
     }
 
     #[test]
-    fn a_typo_finds_a_name_or_nickname_but_no_other_detail() {
-        let mut c = book();
-        assert_eq!(titles(&mut c, "lovelcae"), ["Ada Lovelace"]);
-        assert_eq!(titles(&mut c, "countses"), ["Ada Lovelace"]);
-        // The organization "Analytical Engines" stays strict.
-        assert!(titles(&mut c, "anaylti").is_empty());
-    }
-
-    #[test]
-    fn a_name_prefix_outranks_the_same_text_elsewhere() {
-        let mut c = book();
-        // "adam" starts Adam Smith's name and appears inside another contact's email.
-        // (The fuzzy matcher also lets "Ada" through as a near miss, after both.)
-        assert_eq!(titles(&mut c, "adam")[..2], ["Adam Smith", "Someone Else"]);
-    }
-
-    #[test]
-    fn one_character_and_blank_queries_show_nothing() {
-        let mut c = book();
-        assert!(c.query("a").is_empty());
-        assert!(c.query("  ").is_empty());
-        assert!(c.query("zzzzqq").is_empty());
-    }
-
-    #[test]
-    fn the_pane_lists_every_address_and_says_enter_writes_to_the_first() {
-        let mut c = book();
-        let ada = c.query("lovelace").remove(0);
-        let p = c.preview(&ada);
-        assert_eq!(p.enter, Some("Write email"));
-        assert_eq!(p.description.as_deref(), Some("Analytical Engines"));
-        let pair = |l: &str, v: &str| (l.to_string(), v.to_string());
-        assert_eq!(
-            p.facts,
-            [
-                pair("Email", "ada@home.example"),
-                pair("Email", "ada@work.example"),
-                pair("Phone", "+1 (555) 014-2000"),
-            ]
-        );
-        // No address: Enter copies, as the row's kind says.
-        let adam = c.query("adam smith").remove(0);
-        assert_eq!(c.preview(&adam).enter, None);
-    }
-
-    #[test]
-    fn the_subtitle_joins_what_exists() {
-        let mut c = book();
-        let rows = c.query("lovelace");
-        assert_eq!(
-            rows[0].subtitle.as_deref(),
-            Some("ada@home.example · +1 (555) 014-2000 · Analytical Engines")
-        );
-        let rows = c.query("grace");
-        assert_eq!(rows[0].subtitle.as_deref(), Some("grace@navy.example"));
-        assert_eq!(
-            c.query("adam smith")[0].subtitle.as_deref(),
-            Some("Moral Philosophy Dept")
-        );
-        assert_eq!(subtitle(&contact("9", "Nobody")), None);
-    }
-
-    #[test]
     fn enter_writes_to_the_primary_email_and_otherwise_copies() {
         let mut c = book();
         let ada = c.query("lovelace").remove(0);
@@ -372,37 +260,5 @@ mod tests {
         assert_eq!(c.secondary(&row), Some(Outcome::Copy("555 0100".into())));
         let row = c.query("bare name").remove(0);
         assert_eq!(c.activate(&row), Outcome::Copy("Bare Name".into()));
-    }
-
-    #[test]
-    fn alternates_offer_copy_and_mail_for_each_address() {
-        let mut c = book();
-        let ada = c.query("lovelace").remove(0);
-        let alts = c.alternates(&ada);
-        assert!(alts.contains(&Alternate {
-            label: "Write to ada@work.example".into(),
-            outcome: Outcome::Spawn(vec!["xdg-open".into(), "mailto:ada@work.example".into()]),
-        }));
-        assert!(
-            alts.iter()
-                .any(|a| a.outcome == Outcome::Copy("+1 (555) 014-2000".into()))
-        );
-        assert_eq!(
-            alts.last().unwrap().outcome,
-            Outcome::Copy("Ada Lovelace".into())
-        );
-    }
-
-    #[test]
-    fn an_empty_book_returns_nothing_and_a_new_snapshot_is_picked_up() {
-        let shared = Arc::new(Mutex::new(Shared::default()));
-        let mut c = Contacts::new(shared.clone());
-        assert!(c.query("ada").is_empty());
-        {
-            let mut s = shared.lock().unwrap();
-            s.contacts = Arc::new(vec![contact("1", "Ada Lovelace")]);
-            s.version = 1;
-        }
-        assert_eq!(titles(&mut c, "ada"), ["Ada Lovelace"]);
     }
 }

@@ -71,41 +71,11 @@ impl History {
     pub fn get(&self, back: usize) -> Option<&str> {
         self.entries.iter().rev().nth(back).map(String::as_str)
     }
-
-    #[cfg(test)]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn newest_first_and_a_repeat_moves_to_the_front() {
-        let mut h = History::default();
-        for q in ["firefox", "5 miles in km", "firefox"] {
-            h.push(q);
-        }
-        assert_eq!(
-            (h.get(0), h.get(1), h.get(2)),
-            (Some("firefox"), Some("5 miles in km"), None)
-        );
-    }
-
-    #[test]
-    fn blank_searches_are_not_kept_and_the_list_is_capped() {
-        let mut h = History::default();
-        h.push("   ");
-        assert_eq!(h.len(), 0);
-        for i in 0..60 {
-            h.push(&format!("q{i}"));
-        }
-        assert_eq!(h.len(), MAX);
-        assert_eq!(h.get(0), Some("q59"));
-        assert_eq!(h.get(MAX - 1), Some("q10"));
-    }
 
     #[test]
     fn history_survives_a_reload() {

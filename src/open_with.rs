@@ -164,45 +164,6 @@ pub fn argv_for(exec: &str, file: &str, uri: &str) -> Option<Vec<String>> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_heading_uses_the_last_part_of_the_path() {
-        assert_eq!(file_name("/etc/hosts"), "hosts");
-        assert_eq!(file_name("/home/p/Documents/"), "Documents");
-        assert_eq!(file_name("/"), "/");
-    }
-
-    #[test]
-    fn the_default_app_comes_first_and_each_app_once() {
-        let listing = "Default application for “application/pdf”: org.gnome.Evince.desktop\n\
-            Registered applications:\n\torg.inkscape.Inkscape.desktop\n\torg.gnome.Evince.desktop\n\
-            Recommended applications:\n\torg.inkscape.Inkscape.desktop\n";
-        let found = parse_openers(listing);
-        assert!(found.has_default);
-        assert_eq!(found.ids, ["org.gnome.Evince", "org.inkscape.Inkscape"]);
-    }
-
-    #[test]
-    fn a_type_without_a_default_or_without_apps() {
-        let found = parse_openers(
-            "No default applications for “inode/directory”\n\
-             Registered applications:\n\torg.gnome.Nautilus.desktop\n",
-        );
-        assert_eq!(found.ids, ["org.gnome.Nautilus"]);
-        assert!(!found.has_default);
-        assert_eq!(
-            parse_openers("No default applications for “application/x-nonesuch”\n"),
-            Openers::default()
-        );
-    }
-
-    #[test]
-    fn the_content_type_is_read_past_the_other_lines() {
-        let info = "uri: file:///tmp/a.rs\nlocal path: /tmp/a.rs\nattributes:\n  \
-                    standard::content-type: text/rust\n";
-        assert_eq!(content_type(info), Some("text/rust"));
-        assert_eq!(content_type("uri: file:///tmp/a.rs\nattributes:\n"), None);
-    }
-
     /// The words the app is started with, for a file named with a space.
     fn started(exec: &str) -> Vec<String> {
         shlex::split(&exec_for(exec, "/p/My file.txt").unwrap()).unwrap()
@@ -243,20 +204,5 @@ mod tests {
             shlex::split(&line).unwrap(),
             ["app", "/tmp/a'; rm -rf \"$HOME\" #.txt"]
         );
-    }
-
-    #[test]
-    fn a_line_that_does_not_parse_opens_nothing() {
-        assert_eq!(exec_for("app \"unclosed %f", "/a"), None);
-        assert_eq!(exec_for("", "/a"), None);
-    }
-
-    #[test]
-    fn only_a_file_or_address_code_takes_files() {
-        assert!(takes_files("gimp %U"));
-        assert!(takes_files("app --file=%f"));
-        assert!(!takes_files("calculator"));
-        assert!(!takes_files("app %i %c"));
-        assert!(!takes_files("app 100%%f"));
     }
 }

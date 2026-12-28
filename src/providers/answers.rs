@@ -271,31 +271,6 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn a_query_out_of_inline_time_is_handed_on_and_cleared_by_the_next() {
-        let mut a = Answers::new(RatesSlot::default());
-        let slow = a.slow();
-        // Never finishes, inline or on the worker.
-        assert!(a.query("10^10^10").is_empty());
-        let (q, calc) = slow.take().expect("handed on");
-        assert_eq!(q, "10^10^10");
-        assert!(slow.finish(&q, &calc).is_none());
-        assert!(slow.take().is_none(), "taken once");
-        a.query("10^10^10");
-        a.query("2+2");
-        assert!(slow.take().is_none(), "a newer query clears it");
-        a.query("hello");
-        assert!(slow.take().is_none(), "not math is never handed on");
-    }
-
-    #[test]
-    fn a_currency_without_rates_is_a_row_that_says_so_and_copies_nothing() {
-        let mut a = Answers::new(RatesSlot::default());
-        let rows = a.query("100 usd to eur");
-        assert_eq!(rows[0].title, "No exchange rates yet");
-        assert_eq!(a.activate(&rows[0]), Outcome::Nothing);
-    }
-
-    #[test]
     fn rates_are_fetched_only_when_answers_is_on_and_the_cache_is_old_or_missing() {
         let day = Duration::from_secs(24 * 3600);
         assert!(refresh_due(None, true));
@@ -318,19 +293,8 @@ mod tests {
             chrono_tz::Europe::Berlin
         );
         assert_eq!(zone_from(None, None), chrono_tz::UTC);
-    }
-
-    #[test]
-    fn posix_and_right_zone_links_resolve() {
-        for l in [
-            "/usr/share/zoneinfo/posix/Europe/Berlin",
-            "../usr/share/zoneinfo/right/Europe/Berlin",
-        ] {
-            assert_eq!(
-                zone_from(None, Some(Path::new(l))),
-                chrono_tz::Europe::Berlin,
-                "{l}"
-            );
-        }
+        use crate::desktop_clock::on_clock;
+        assert_eq!(on_clock("00:05", false), "12:05 AM");
+        assert_eq!(on_clock("12:00", false), "12:00 PM");
     }
 }

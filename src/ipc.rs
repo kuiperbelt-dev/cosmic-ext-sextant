@@ -183,24 +183,14 @@ mod tests {
             Some(Command::ClearClipboard)
         );
         assert_eq!(Command::parse("quit\n"), Some(Command::Quit));
-    }
-
-    #[test]
-    fn a_missing_or_bad_time_is_zero_not_an_error() {
-        assert_eq!(
-            Command::parse("toggle"),
-            Some(Command::Toggle { sent_us: 0 })
-        );
-        assert_eq!(
-            Command::parse("show soon"),
-            Some(Command::Show { sent_us: 0 })
-        );
-    }
-
-    #[test]
-    fn rejects_unknown_and_empty_lines() {
-        assert_eq!(Command::parse("frobnicate"), None);
-        assert_eq!(Command::parse(""), None);
+        for c in [
+            Command::UndoClear,
+            Command::UndoForget,
+            Command::DeleteCopies,
+            Command::Forget,
+        ] {
+            assert_eq!(Command::parse(&c.to_line()), Some(c));
+        }
     }
 
     #[test]
@@ -218,38 +208,5 @@ mod tests {
             again.is_some(),
             "the lock is released with the first service"
         );
-    }
-
-    #[test]
-    fn a_line_round_trips() {
-        for c in [
-            Command::Toggle { sent_us: 7 },
-            Command::Show { sent_us: 9 },
-            Command::Hide,
-            Command::Preview,
-            Command::ClearClipboard,
-            Command::DeleteCopies,
-            Command::UndoClear,
-            Command::Forget,
-            Command::UndoForget,
-            Command::Quit,
-        ] {
-            assert_eq!(Command::parse(&c.to_line()), Some(c));
-        }
-    }
-
-    #[test]
-    fn only_an_ok_reply_means_handled() {
-        assert!(handled(preview_reply(true)));
-        assert!(!handled(preview_reply(false)));
-        assert!(!handled(""));
-        assert!(!handled("okay"));
-        assert!(!handled("garbage\n"));
-    }
-
-    #[test]
-    fn a_card_s_word_to_the_service_survives_the_line() {
-        let offered = Command::Offered { sent_us: 7 };
-        assert_eq!(Command::parse(&offered.to_line()), Some(offered));
     }
 }

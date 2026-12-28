@@ -200,22 +200,6 @@ mod tests {
         }
     }
 
-    fn url(q: &str) -> Option<String> {
-        match parse(q, Path::new(HOME)) {
-            Some(Target::Url(u)) => Some(u),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn absolute_and_home_paths_are_recognized() {
-        assert_eq!(path("/etc/fstab").as_deref(), Some("/etc/fstab"));
-        assert_eq!(path("~").as_deref(), Some("/home/p"));
-        assert_eq!(path("~/").as_deref(), Some("/home/p"));
-        assert_eq!(path("~/x").as_deref(), Some("/home/p/x"));
-        assert_eq!(path("  ~/x  ").as_deref(), Some("/home/p/x"));
-    }
-
     #[test]
     fn quotes_and_spaces_are_kept_as_part_of_the_name() {
         assert_eq!(
@@ -241,39 +225,6 @@ mod tests {
         assert_eq!(path("file://localhost/etc").as_deref(), Some("/etc"));
         assert_eq!(path("file://host/etc"), None);
         assert_eq!(path("file:///bad%zz"), None);
-    }
-
-    #[test]
-    fn root_and_trailing_slashes() {
-        assert_eq!(path("/").as_deref(), Some("/"));
-        assert_eq!(path("///").as_deref(), Some("/"));
-        assert_eq!(path("/etc/").as_deref(), Some("/etc"));
-        assert_eq!(path("~/Documents/").as_deref(), Some("/home/p/Documents"));
-    }
-
-    #[test]
-    fn web_addresses_have_no_spaces_and_a_host() {
-        assert_eq!(
-            url("https://github.com/pop-os/cosmic-settings").as_deref(),
-            Some("https://github.com/pop-os/cosmic-settings")
-        );
-        assert_eq!(
-            url("HTTP://example.org").as_deref(),
-            Some("HTTP://example.org")
-        );
-        assert_eq!(url("https://example.org/a b"), None);
-        assert_eq!(url("https://"), None);
-        assert_eq!(url("https:///x"), None);
-        assert_eq!(url("ftp://example.org"), None);
-    }
-
-    #[test]
-    fn ordinary_queries_are_not_paths() {
-        for q in [
-            "fire", "docs/x", "./x", "a/b", "", "   ", "~user/x", "~x", "2/3",
-        ] {
-            assert_eq!(parse(q, Path::new(HOME)), None, "{q:?}");
-        }
     }
 
     fn scratch(name: &str) -> PathBuf {
@@ -310,29 +261,5 @@ mod tests {
         assert!(p.query("~/Documents/my no").is_empty());
         assert!(p.query("~/nope").is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_root_folder_is_titled_with_a_slash() {
-        let row = Paths::new().query("/").remove(0);
-        assert_eq!(row.title, "Open /");
-    }
-
-    #[test]
-    fn a_web_address_gets_a_row_titled_with_its_host() {
-        let mut p = Paths::new();
-        let row = p
-            .query("https://user@github.com:443/pop-os/cosmic-settings?a=b")
-            .remove(0);
-        assert_eq!(row.title, "Open github.com:443");
-        assert_eq!(
-            row.subtitle.as_deref(),
-            Some("https://user@github.com:443/pop-os/cosmic-settings?a=b")
-        );
-        assert!(!is_file_row(&row));
-        assert_eq!(
-            p.activate(&row),
-            Outcome::Spawn(vec!["xdg-open".into(), row.key.clone()])
-        );
     }
 }

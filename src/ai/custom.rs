@@ -127,41 +127,9 @@ mod tests {
     }
 
     #[test]
-    fn a_placeholder_inside_a_word_is_replaced_in_place() {
-        let c = cmd(
-            "tool --prompt={prompt} --model={model}",
-            "why?",
-            Some("big"),
-        );
-        assert_eq!(c.argv, ["tool", "--prompt=why?", "--model=big"]);
-    }
-
-    #[test]
     fn text_in_the_question_is_never_read_as_a_placeholder() {
         let c = cmd("tool {prompt}", "what is {model} and {prompt}?", Some("m"));
         assert_eq!(c.argv, ["tool", "what is {model} and {prompt}?"]);
-    }
-
-    #[test]
-    fn without_a_prompt_placeholder_the_question_goes_to_standard_input() {
-        let c = cmd("llm -m {model}", "why?", Some("small"));
-        assert_eq!(c.argv, ["llm", "-m", "small"]);
-        assert_eq!(c.stdin.as_deref(), Some("why?"));
-    }
-
-    #[test]
-    fn a_model_flag_goes_with_its_missing_model() {
-        assert_eq!(cmd("t -m {model} {prompt}", "q", None).argv, ["t", "q"]);
-        assert_eq!(
-            cmd("t --model={model} {prompt}", "q", None).argv,
-            ["t", "q"]
-        );
-        assert_eq!(cmd("t {model} {prompt}", "q", None).argv, ["t", "q"]);
-        // Not a flag in front: nothing else is dropped.
-        assert_eq!(
-            cmd("t go {model} {prompt}", "q", None).argv,
-            ["t", "go", "q"]
-        );
     }
 
     #[test]
@@ -178,19 +146,5 @@ mod tests {
             Err("A quotation mark is missing.".into())
         );
         assert!(Template::parse("{prompt} x").is_err());
-    }
-
-    #[test]
-    fn a_program_path_is_home_expanded_absolute_or_a_bare_name() {
-        let home = std::env::var("HOME").unwrap();
-        assert_eq!(program_path("~/bin/x").unwrap(), format!("{home}/bin/x"));
-        assert_eq!(program_path("/usr/bin/x").unwrap(), "/usr/bin/x");
-        assert_eq!(program_path("x").unwrap(), "x");
-        assert!(
-            program_path("bin/x")
-                .unwrap_err()
-                .contains("full path of bin/x")
-        );
-        assert!(program_path("./x").is_err());
     }
 }

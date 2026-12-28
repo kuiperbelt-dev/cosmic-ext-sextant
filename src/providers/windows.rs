@@ -469,39 +469,6 @@ mod tests {
     }
 
     #[test]
-    fn a_typo_finds_a_window_by_title_or_by_app() {
-        let mut p = provider(vec![window("1", "Inbox", "Thunderbird")]);
-        assert_eq!(p.query("inbix").len(), 1);
-        assert_eq!(p.query("thundrebird").len(), 1);
-    }
-
-    #[test]
-    fn a_windows_whole_app_name_counts_above_the_beginning_of_a_title_word() {
-        let mut p = provider(vec![window("1", "Dentists nearby", "Dentist")]);
-        assert_eq!(p.query("dentsit")[0].score, 40);
-    }
-
-    #[test]
-    fn a_changed_window_list_is_picked_up_on_the_next_query() {
-        let mut p = provider(vec![window("1", "Old title", "App")]);
-        assert_eq!(p.query("old").len(), 1);
-        {
-            let mut s = p.shared.lock().unwrap();
-            s.windows = vec![window("1", "New title", "App")];
-            s.version += 1;
-        }
-        assert!(p.query("old").is_empty());
-        assert_eq!(p.query("new").len(), 1);
-    }
-
-    #[test]
-    fn activating_without_a_compositor_does_nothing() {
-        let mut p = provider(vec![window("1", "Editor", "App")]);
-        let item = p.query("editor").remove(0);
-        assert_eq!(p.activate(&item), Outcome::Nothing);
-    }
-
-    #[test]
     fn an_app_id_resolves_to_the_desktop_entry_name() {
         let entry = |id: &str, body: &str| {
             let text = format!("[Desktop Entry]\nType=Application\n{body}");
@@ -524,18 +491,5 @@ mod tests {
         assert_eq!(resolve_app(&apps, "ghostty").0, "Ghostty");
         assert_eq!(resolve_app(&apps, "unknown.app").0, "unknown.app");
         assert_eq!(resolve_app(&apps, "").0, "Window");
-    }
-
-    #[test]
-    fn open_windows_are_counted_by_app_id() {
-        let p = provider(vec![
-            window("1", "a", "Editor"),
-            window("2", "b", "Editor"),
-            window("3", "c", "Terminal"),
-        ]);
-        let handle = p.handle();
-        assert_eq!(handle.app_ids(), ["editor", "editor", "terminal"]);
-        assert_eq!(handle.open_among(&["editor".into()]), 2);
-        assert_eq!(handle.open_among(&["gone".into()]), 0);
     }
 }

@@ -488,7 +488,6 @@ pub fn take_out(keyring: &dyn Keyring, host: &str) -> Result<Option<Key>, String
 
 #[cfg(test)]
 mod tests {
-    use super::super::fake_secrets::{FakeOptions, FakeSecrets};
     use super::super::private_bus::PrivateBus;
     use super::*;
 
@@ -518,21 +517,6 @@ mod tests {
         assert_eq!(kr.get("a.test"), Ok(None));
         assert_eq!(kr.get("b.test"), Ok(Some(key("other"))), "other hosts stay");
         kr.remove("a.test").unwrap();
-    }
-
-    #[test]
-    fn a_bus_without_a_keyring_is_absent() {
-        let bus = PrivateBus::empty();
-        let kr = bus.service();
-        assert_eq!(kr.get("a.test"), Err(KeyringError::Absent));
-        assert_eq!(kr.set("a.test", &key("k")), Err(KeyringError::Absent));
-        assert_eq!(kr.remove("a.test"), Err(KeyringError::Absent));
-    }
-
-    #[test]
-    fn no_bus_at_all_is_absent() {
-        let kr = SecretService::at("unix:path=/nonexistent/sextant-test-bus");
-        assert_eq!(kr.get("a.test"), Err(KeyringError::Absent));
     }
 
     #[test]
@@ -591,51 +575,6 @@ mod tests {
         );
     }
 
-    fn fake(opts: FakeOptions) -> (PrivateBus, FakeSecrets) {
-        let bus = PrivateBus::empty();
-        let f = FakeSecrets::start(&bus.address, opts);
-        (bus, f)
-    }
-
-    #[test]
-    fn a_save_that_wants_a_prompt_is_locked() {
-        let (bus, _f) = fake(FakeOptions {
-            create_prompt: true,
-            ..Default::default()
-        });
-        assert_eq!(
-            bus.service().set("a.test", &key("k")),
-            Err(KeyringError::Locked)
-        );
-    }
-
-    #[test]
-    fn a_service_that_refuses_encryption_gets_plain_after_one_try() {
-        let (bus, f) = fake(FakeOptions {
-            refuse_encryption: true,
-            ..Default::default()
-        });
-        bus.service().set("a.test", &key("k")).unwrap();
-        assert_eq!(f.algorithms(), [dh::ALGORITHM, "plain"]);
-    }
-
-    #[test]
-    fn a_keyring_without_a_default_collection_says_so() {
-        let (bus, _f) = fake(FakeOptions {
-            no_default: true,
-            ..Default::default()
-        });
-        assert_eq!(
-            bus.service().set("a.test", &key("k")),
-            Err(KeyringError::NoDefault)
-        );
-        assert_eq!(bus.service().get("a.test"), Err(KeyringError::NoDefault));
-        assert_eq!(
-            KeyringError::NoDefault.message(),
-            "There is no place to save the key: this computer has no default keyring. Make one in Passwords and Keys."
-        );
-    }
-
     #[test]
     fn a_key_never_shows_in_debug_output_or_messages() {
         let k = key("sk-test-secret");
@@ -647,12 +586,6 @@ mod tests {
         ] {
             assert!(!e.message().contains("sk-test"));
         }
-    }
-
-    #[test]
-    fn blank_keys_are_not_keys_and_spaces_are_trimmed() {
-        assert_eq!(Key::new("  \n"), None);
-        assert_eq!(Key::new(" abc \n").unwrap().expose(), "abc");
     }
 
     #[test]

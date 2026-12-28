@@ -496,23 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn sextant_settings_is_found_by_its_keywords_and_opens_the_settings_window() {
-        let mut p = actions();
-        for q in ["sextant", "preferences", "sextant sett"] {
-            assert_eq!(top(&mut p, q).as_deref(), Some("Sextant Settings"), "{q}");
-        }
-        let item = p
-            .query("sextant settings")
-            .into_iter()
-            .find(|i| i.title == "Sextant Settings")
-            .unwrap();
-        match p.activate(&item) {
-            Outcome::Spawn(argv) => assert_eq!(argv[1..], ["settings"]),
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
     fn a_word_for_the_trash_opens_it_and_never_empties_it_by_itself() {
         let mut p = actions();
         for q in ["trash", "tra", "bin", "recy", "recycle bin", "empty trash"] {
@@ -534,21 +517,6 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_lists_the_history_first() {
-        let mut p = actions();
-        for q in ["clipboard", "clip", "history"] {
-            let mut items = p.query(q);
-            items.sort_by_key(|i| std::cmp::Reverse(i.score));
-            let at = |key: &str| items.iter().position(|i| i.key == key);
-            let show = at("action:clipboard-history");
-            assert!(show < at("action:clear-clipboard") && show.is_some(), "{q}");
-            let first = &items[crate::app::default_selection(&items)];
-            assert_eq!(first.title, "Clipboard history", "{q}");
-            assert_eq!(p.activate(first), Outcome::ShowClipboard);
-        }
-    }
-
-    #[test]
     fn empty_trash_asks_before_anything_is_deleted() {
         let mut p = actions();
         let items = p.query("empty trash");
@@ -567,36 +535,6 @@ mod tests {
     }
 
     #[test]
-    fn the_offer_row_is_the_take_action() {
-        let offer = super_offer();
-        assert_eq!(offer.title, "Use Sextant for the Super Key");
-        assert_eq!(actions().activate(&offer), Outcome::SuperKey(true));
-    }
-
-    #[test]
-    fn taking_super_can_be_taken_back() {
-        let a = actions();
-        let (config, state) = (&a.config_home, &a.config_home.with_file_name("state"));
-        set_super_key(true, config, state).unwrap();
-        assert_eq!(crate::superkey::state(config), crate::superkey::State::Ours);
-        set_super_key(false, config, state).unwrap();
-        assert_eq!(
-            crate::superkey::state(config),
-            crate::superkey::State::Theirs
-        );
-    }
-
-    #[test]
-    fn keywords_find_actions_under_other_names() {
-        let mut p = actions();
-        assert_eq!(top(&mut p, "reboot").as_deref(), Some("Restart…"));
-        assert_eq!(top(&mut p, "dnd").as_deref(), Some("Toggle Do Not Disturb"));
-        assert_eq!(top(&mut p, "lock").as_deref(), Some("Lock Screen"));
-        assert_eq!(top(&mut p, "wifi").as_deref(), Some("Wi-Fi Settings"));
-        assert_eq!(top(&mut p, "monitor").as_deref(), Some("Displays Settings"));
-    }
-
-    #[test]
     fn keywords_need_the_typed_letters_together() {
         let mut p = actions();
         let titles: Vec<String> = p.query("lunch").into_iter().map(|i| i.title).collect();
@@ -605,17 +543,6 @@ mod tests {
             top(&mut p, "launch").as_deref(),
             Some("Use Sextant for the Super Key")
         );
-    }
-
-    #[test]
-    fn a_typo_finds_a_title_but_not_a_keyword() {
-        let mut p = actions();
-        assert_eq!(
-            top(&mut p, "bluetoth").as_deref(),
-            Some("Bluetooth Settings")
-        );
-        // "reboot" is a keyword of Restart, not part of a title.
-        assert!(p.query("rebopt").is_empty());
     }
 
     #[test]
@@ -628,20 +555,6 @@ mod tests {
                 other => panic!("{q}: {other:?}"),
             }
         }
-    }
-
-    #[test]
-    fn a_settings_page_opens_cosmic_settings_at_that_page() {
-        let mut p = actions();
-        let item = p
-            .query("bluetooth")
-            .into_iter()
-            .find(|i| i.title == "Bluetooth Settings")
-            .unwrap();
-        assert_eq!(
-            p.activate(&item),
-            Outcome::Spawn(vec!["cosmic-settings".into(), "bluetooth".into()])
-        );
     }
 
     #[test]

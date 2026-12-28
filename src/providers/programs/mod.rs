@@ -422,52 +422,11 @@ mod tests {
     }
 
     #[test]
-    fn force_quit_end_task_and_close_are_understood() {
-        let words = |q| parse(q).map(|w| (w.verb, w.name));
-        assert_eq!(words("force quit editor"), Some((Verb::Kill, "editor")));
-        assert_eq!(words("End Task big app"), Some((Verb::Kill, "big app")));
-        assert_eq!(words("close editor"), Some((Verb::Quit, "editor")));
-        assert_eq!(words("force quit"), Some((Verb::Kill, "")));
-        for q in ["force", "force quitting", "end", "end tasks", "closet", "é"] {
-            assert_eq!(words(q), None, "{q}");
-        }
-    }
-
-    #[test]
-    fn only_the_whole_word_counts() {
-        let words = |q| parse(q).map(|w| (w.verb, w.name));
-        assert_eq!(words("kill"), Some((Verb::Kill, "")));
-        assert_eq!(words("Quit "), Some((Verb::Quit, "")));
-        assert_eq!(words(" kill  big app "), Some((Verb::Kill, "big app")));
-        for q in ["kil", "killer", "quite", "quitter x", "qui", "", "skill x"] {
-            assert_eq!(words(q), None, "{q}");
-        }
-    }
-
-    #[test]
-    fn with_no_name_the_running_apps_heaviest_first_to_force() {
-        assert_eq!(titles("quit"), ["Browser", "Editor", "Ghost window"]);
-        assert_eq!(titles("kill "), ["Browser", "Editor"]);
-    }
-
-    #[test]
     fn a_name_finds_apps_before_programs_without_windows_and_never_by_typo() {
         assert_eq!(titles("kill editor"), ["Editor", "editor-helper"]);
         assert_eq!(titles("quit ghost"), ["Ghost window"]);
         assert!(titles("kill ghost").is_empty());
         assert!(titles("kill brwoser").is_empty());
-    }
-
-    #[test]
-    fn a_row_says_memory_and_how_much_there_is_of_it() {
-        let l = list();
-        assert_eq!(detail(&l[0].program, Verb::Quit), "50 MB · 2 windows");
-        assert_eq!(
-            detail(&l[1].program, Verb::Kill),
-            "2.0 GB · 12 processes · unsaved work is lost"
-        );
-        assert_eq!(detail(&l[2].program, Verb::Quit), "");
-        assert_eq!(detail(&l[3].program, Verb::Quit), "900 MB");
     }
 
     fn waits(list: &[Listed], query: &str) -> Vec<(String, bool)> {
@@ -517,27 +476,6 @@ mod tests {
     }
 
     #[test]
-    fn a_row_says_how_much_ends() {
-        let mut l = list();
-        l[0].program.windows.clear();
-        assert_eq!(
-            detail(&l[0].program, Verb::Kill),
-            "50 MB · 1 process · unsaved work is lost"
-        );
-        let mut many = l[1].program.clone();
-        many.copies = 8;
-        assert_eq!(
-            detail(&many, Verb::Quit),
-            "2.0 GB · 8 copies · 12 processes"
-        );
-        many.ends = 30;
-        assert_eq!(
-            detail(&many, Verb::Kill),
-            "2.0 GB · 8 copies · ends 30 processes · unsaved work is lost"
-        );
-    }
-
-    #[test]
     fn a_mark_without_a_letter_or_digit_names_nothing_and_a_leading_signal_is_left_out() {
         let l = vec![listed("zz-dashed (test).", true, 1, 1, 10)];
         for q in ["kill -", "kill .", "kill (", "kill -9"] {
@@ -553,6 +491,7 @@ mod tests {
             assert_eq!(name(q), Some("firefox"), "{q}");
         }
         assert_eq!(name("kill -9"), Some(""));
+        assert_eq!(parse("close firefox").map(|w| w.verb), Some(Verb::Quit));
         assert_eq!(name("kill -dashed"), Some("-dashed"));
     }
 

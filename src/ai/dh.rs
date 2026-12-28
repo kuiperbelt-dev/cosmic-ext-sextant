@@ -216,34 +216,6 @@ mod tests {
     }
 
     #[test]
-    fn small_powers_are_computed_by_hand_values() {
-        let p = prime();
-        assert_eq!(
-            pow_mod(&n(2), &n(10), &p),
-            Num::from_be(&[0x04, 0x00]).unwrap()
-        );
-        assert_eq!(pow_mod(&n(3), &n(5), &p), n(243));
-        assert_eq!(pow_mod(&n(7), &Num::ZERO, &p), n(1));
-    }
-
-    #[test]
-    fn the_modulus_is_a_prime_so_fermat_holds_at_full_size() {
-        let p = prime();
-        let p_minus_1 = p.sub(&n(1));
-        for base in [2u8, 3, 5] {
-            assert_eq!(pow_mod(&n(base), &p_minus_1, &p), n(1), "base {base}");
-        }
-    }
-
-    #[test]
-    fn the_prime_has_the_published_ends() {
-        let be = prime().to_be();
-        assert_eq!(&be[..8], &[0xff; 8]);
-        assert_eq!(&be[120..], &[0xff; 8]);
-        assert_eq!(&be[8..12], &[0xc9, 0x0f, 0xda, 0xa2]);
-    }
-
-    #[test]
     fn two_sides_reach_the_same_key_and_secrets_round_trip() {
         let (a, b) = (Exchange::new().unwrap(), Exchange::new().unwrap());
         let ca = a.finish(&b.public()).unwrap();

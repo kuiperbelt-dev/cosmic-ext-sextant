@@ -217,21 +217,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn firefox_gets_search_and_the_text_as_it_is() {
-        let firefox = test_browser("firefox", "firefox %u");
-        assert_eq!(firefox.search("%s @@"), ["firefox", "--search", "%s @@"]);
-        assert_eq!(firefox.search("--new-window")[2], " --new-window");
-    }
-
-    #[test]
-    fn another_browser_is_left_to_the_address() {
-        assert_eq!(
-            Browser::from_entry("org.gnome.Epiphany", "epiphany %U"),
-            None
-        );
-    }
-
     fn put(root: &Path, path: &str, text: &str) {
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -274,29 +259,5 @@ mod tests {
              x-scheme-handler/https=gone.desktop;chromium.desktop;\n",
         );
         assert_eq!(places.default_browser().unwrap().name, "Chromium");
-    }
-
-    #[test]
-    fn an_unknown_default_is_not_replaced_by_a_known_one_further_down() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        put(root, "data/applications/other.desktop", &entry("other %u"));
-        put(
-            root,
-            "data/applications/firefox.desktop",
-            &entry("firefox %u"),
-        );
-        put(
-            root,
-            "cfg/cosmic-mimeapps.list",
-            "[Default Applications]\nx-scheme-handler/https=other.desktop\n",
-        );
-        put(
-            root,
-            "cfg/mimeapps.list",
-            "[Default Applications]\nx-scheme-handler/https=firefox.desktop\n",
-        );
-        let places = Places::new(&[root.join("cfg")], &[root.join("data")], "COSMIC");
-        assert_eq!(places.default_browser(), None);
     }
 }

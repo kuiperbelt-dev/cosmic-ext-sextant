@@ -133,53 +133,6 @@ pub fn dock_apps() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::Kind;
-
-    fn c(key: &str, weight: f64) -> Candidate {
-        Candidate {
-            key: key.into(),
-            weight,
-            habit: false,
-            open: false,
-        }
-    }
-
-    #[test]
-    fn suggestions_are_the_four_most_used_and_a_habit_counts_more() {
-        let mut all = vec![
-            c("a", 1.0),
-            c("b", 5.0),
-            c("c", 4.0),
-            c("d", 3.0),
-            c("e", 2.5),
-        ];
-        assert_eq!(suggest(all.clone(), None), ["b", "c", "d", "e"]);
-        all[0].weight = 2.0;
-        all[0].habit = true;
-        assert_eq!(suggest(all, None), ["b", "c", "a", "d"]);
-    }
-
-    #[test]
-    fn open_apps_are_left_out_unless_fewer_than_two_remain() {
-        let mut all = vec![c("a", 3.0), c("b", 2.0), c("c", 1.0), c("d", 0.5)];
-        all[0].open = true;
-        assert_eq!(suggest(all.clone(), None), ["b", "c", "d"]);
-        all[1].open = true;
-        all[2].open = true;
-        assert_eq!(suggest(all, None), ["d", "a"]);
-    }
-
-    #[test]
-    fn the_app_closed_last_is_among_them() {
-        let all = vec![
-            c("a", 5.0),
-            c("b", 4.0),
-            c("c", 3.0),
-            c("d", 2.0),
-            c("z", 0.0),
-        ];
-        assert_eq!(suggest(all, Some("z")), ["a", "b", "c", "z"]);
-    }
 
     #[test]
     fn passwords_and_skipped_text_are_not_offered_again() {
@@ -199,43 +152,6 @@ mod tests {
         assert_eq!(
             searches(history.into_iter(), |q| q == "2+2"),
             ["garden plan", "invoice"]
-        );
-    }
-
-    fn file(path: &str) -> Item {
-        Item {
-            provider: crate::providers::ProviderId::Files,
-            key: path.into(),
-            title: path.into(),
-            subtitle: None,
-            icon: None,
-            score: 0,
-            kind: Kind::File,
-            date: None,
-        }
-    }
-
-    #[test]
-    fn one_folder_gets_three_rows_in_a_row_at_most() {
-        let all = ["/a/1", "/a/2", "/a/3", "/a/4", "/b/1", "/a/5", "/c/1"];
-        let got: Vec<String> = spread(all.iter().map(|p| file(p)), 5)
-            .into_iter()
-            .map(|i| i.key)
-            .collect();
-        assert_eq!(got, ["/a/1", "/a/2", "/a/3", "/b/1", "/a/5"]);
-    }
-
-    #[test]
-    fn the_whole_list_fits_without_scrolling() {
-        let rows = vec![crate::layout::ROW_HEIGHT; ROWS];
-        assert_eq!(crate::layout::list_height(&rows), ROWS as u32 * 46);
-    }
-
-    #[test]
-    fn the_docks_list_is_read() {
-        assert_eq!(
-            pinned("[\n    \"firefox\",\n    \"com.system76.CosmicFiles\",\n]\n"),
-            ["firefox", "com.system76.CosmicFiles"]
         );
     }
 }

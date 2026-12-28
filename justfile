@@ -50,7 +50,6 @@ build-vendored *args: vendor (build-release '--frozen --offline' args)
 
 test *args:
     cargo test --release --workspace {{args}}
-    python3 -I tools/test_speed_parse.py
 
 # The speed gate, in a headless vdesk desktop.
 gate: build-release

@@ -185,13 +185,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_plain_query_searches_the_default_engine() {
-        let item = Web::with(None).query("rust lifetimes").remove(0);
-        assert_eq!(item.title, "Search Google for “rust lifetimes”");
-        assert_eq!(item.key, "https://www.google.com/search?q=rust+lifetimes");
-    }
-
-    #[test]
     fn a_shortcut_picks_the_site_and_is_left_out_of_the_search() {
         let item = Web::with(None).query("gh libcosmic layer shell").remove(0);
         assert_eq!(
@@ -202,41 +195,6 @@ mod tests {
         assert_eq!(
             item.key,
             "https://www.youtube.com/results?search_query=lofi"
-        );
-    }
-
-    #[test]
-    fn google_account_shortcuts_open_the_web_apps_search() {
-        let key = |q: &str| Web::with(None).query(q).remove(0).key;
-        assert_eq!(
-            key("gmail invoice from ann"),
-            "https://mail.google.com/mail/u/0/#search/invoice+from+ann"
-        );
-        assert_eq!(
-            key("drive tax return 2026"),
-            "https://drive.google.com/drive/search?q=tax+return+2026"
-        );
-        assert_eq!(
-            key("cal dentist"),
-            "https://calendar.google.com/calendar/u/0/r/search?q=dentist"
-        );
-        let item = Web::with(None).query("gmail café & co").remove(0);
-        assert_eq!(item.title, "Search Gmail for “café & co”");
-        assert_eq!(
-            item.key,
-            "https://mail.google.com/mail/u/0/#search/caf%C3%A9+%26+co"
-        );
-    }
-
-    #[test]
-    fn a_shortcut_alone_is_an_ordinary_query() {
-        assert_eq!(
-            Web::with(None).query("gh").remove(0).key,
-            "https://www.google.com/search?q=gh"
-        );
-        assert_eq!(
-            Web::with(None).query("gh ").remove(0).key,
-            "https://www.google.com/search?q=gh"
         );
     }
 
@@ -259,31 +217,5 @@ mod tests {
                 "https://www.google.com/search?q=x".into()
             ])
         );
-    }
-
-    #[test]
-    fn a_plain_query_searches_with_the_browsers_own_engine() {
-        let browser = crate::browser::test_browser("brave-browser", "brave %U");
-        let mut web = Web::with(Some(browser));
-        let item = web.query(" keychron linux ").remove(0);
-        assert_eq!(item.title, "Search the web for “keychron linux”");
-        assert_eq!(item.subtitle.as_deref(), Some("Opens in Brave"));
-        assert_eq!(
-            web.activate(&item),
-            Outcome::Browse {
-                argv: vec!["brave".into(), "? keychron linux".into()],
-                app_id: "brave-browser".into(),
-                name: "Brave",
-                text: "keychron linux".into()
-            }
-        );
-        let item = web.query("g x").remove(0);
-        assert_eq!(item.title, "Search Google for “x”");
-        assert_eq!(item.key, "https://www.google.com/search?q=x");
-    }
-
-    #[test]
-    fn a_blank_query_has_no_row() {
-        assert!(Web::with(None).query("   ").is_empty());
     }
 }

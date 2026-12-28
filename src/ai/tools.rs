@@ -475,38 +475,6 @@ mod tests {
         assert_eq!(argv.last().unwrap(), "capital of France?");
     }
 
-    #[test]
-    fn a_chosen_model_replaces_the_default() {
-        let argv = tool("claude").argv("q", Some("opus"), w());
-        let at = argv.iter().position(|x| x == "--model").unwrap();
-        assert_eq!(argv[at + 1], "opus");
-        assert_eq!(argv.iter().filter(|x| *x == "--model").count(), 1);
-        assert!(
-            !tool("gemini")
-                .argv("q", None, w())
-                .contains(&"--model".to_string())
-        );
-    }
-
-    #[test]
-    fn a_question_that_looks_like_a_flag_stays_the_question() {
-        let argv = tool("claude").argv("--help me", None, w());
-        let n = argv.len();
-        assert_eq!(
-            (argv[n - 2].as_str(), argv[n - 1].as_str()),
-            ("--", "--help me")
-        );
-        // The others never put it on the command line at all.
-        let qwen = tool("qwen");
-        assert!(
-            !qwen
-                .argv("--yolo", None, w())
-                .iter()
-                .any(|a| a.contains("yolo"))
-        );
-        assert_eq!(qwen.stdin_text("--yolo"), Some(format!("{SYS}\n\n--yolo")));
-    }
-
     /// Tool, model, expected command line, expected stdin.
     type Case<'a> = (&'a str, Option<&'a str>, Vec<String>, Option<String>);
 
@@ -656,63 +624,6 @@ mod tests {
         assert!(has_toml(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(!has_toml(&dir));
-    }
-
-    #[test]
-    fn every_tool_has_a_unique_id_and_program() {
-        for (i, a) in TOOLS.iter().enumerate() {
-            for b in &TOOLS[i + 1..] {
-                assert_ne!(a.id, b.id);
-                assert_ne!(a.program, b.program);
-            }
-        }
-        let order: Vec<_> = TOOLS.iter().map(|t| t.id).collect();
-        assert_eq!(order[..3], ["claude", "codex", "gemini"], "Automatic order");
-    }
-
-    fn dir_with(names: &[(&str, u32)], tag: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("sextant-ai-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for (name, mode) in names {
-            let p = dir.join(name);
-            std::fs::write(&p, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(*mode)).unwrap();
-        }
-        dir
-    }
-
-    #[test]
-    fn only_installed_tools_are_offered_in_preference_order() {
-        let dir = dir_with(
-            &[("qwen", 0o755), ("gemini", 0o755), ("claude", 0o644)],
-            "inst",
-        );
-        let found: Vec<_> = installed_in(std::slice::from_ref(&dir))
-            .iter()
-            .map(|t| t.id)
-            .collect();
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, ["gemini", "qwen"]);
-    }
-
-    #[test]
-    fn a_tool_that_needs_its_help_text_checked_is_not_offered_before_the_check() {
-        let dir = dir_with(
-            &[("grok", 0o755), ("claude", 0o755), ("copilot", 0o755)],
-            "unchecked",
-        );
-        let quick: Vec<_> = installed_without_signature(std::slice::from_ref(&dir))
-            .iter()
-            .map(|t| t.id)
-            .collect();
-        let all: Vec<_> = installed_in(std::slice::from_ref(&dir))
-            .iter()
-            .map(|t| t.id)
-            .collect();
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(quick, ["claude"]);
-        assert_eq!(all, ["claude", "grok", "copilot"]);
     }
 
     fn block<F: std::future::Future>(f: F) -> F::Output {

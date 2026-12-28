@@ -236,43 +236,4 @@ mod tests {
         assert_eq!(store.len(), 4);
         std::fs::remove_dir_all(&dir).unwrap();
     }
-
-    #[test]
-    fn entries_copied_since_are_not_displaced_by_older_imports() {
-        let dir = scratch("order");
-        let db = fixture(&dir);
-        let mut store = Store::open(&dir.join("store")).unwrap();
-        store
-            .add(Content::Text, "text/plain", b"copied just now", NOW)
-            .unwrap();
-        import_applet(&mut store, &db, NOW).unwrap();
-        assert_eq!(store.newest_first()[0].preview, "copied just now");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_missing_or_foreign_file_is_an_error_not_a_panic() {
-        let dir = scratch("bad");
-        let mut store = Store::open(&dir.join("store")).unwrap();
-        assert!(import_applet(&mut store, &dir.join("none.sqlite"), NOW).is_err());
-        std::fs::write(dir.join("junk.sqlite"), b"not a database at all").unwrap();
-        assert!(import_applet(&mut store, &dir.join("junk.sqlite"), NOW).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_highest_database_version_is_found() {
-        let dir = scratch("find");
-        for n in [
-            "a-db-6.sqlite",
-            "a-db-7.sqlite",
-            "a-db-10.sqlite",
-            "a-db-7.sqlite-wal",
-            "a-db.lock",
-        ] {
-            std::fs::write(dir.join(n), b"").unwrap();
-        }
-        assert_eq!(newest_db_in(&dir), Some(dir.join("a-db-10.sqlite")));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 }

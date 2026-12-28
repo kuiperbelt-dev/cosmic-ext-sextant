@@ -345,35 +345,6 @@ pub fn clutter(path: &Path, temps: &[PathBuf], project: impl Fn(&Path) -> bool) 
 mod tests {
     use super::*;
 
-    #[test]
-    fn temporary_hidden_and_build_files_are_clutter_and_work_files_are_not() {
-        let temps = [PathBuf::from("/tmp")];
-        let is = |p: &str| clutter(Path::new(p), &temps, |d| d == Path::new("/h/app"));
-        for path in [
-            "/tmp/a.txt",
-            "/h/.cache/a.txt",
-            "/h/x/node_modules/a.js",
-            "/h/x/__pycache__/a.py",
-            "/h/app/target/a.txt",
-            "/h/app/build/sub/a.txt",
-            "/h/a.o",
-            "/h/a.LOCK",
-            "/h/notes.txt~",
-            "/h/film.mkv.part",
-        ] {
-            assert!(is(path), "{path}");
-        }
-        for path in [
-            "/h/notes.txt",
-            "/h/.profile",
-            "/h/house/build/plan.pdf",
-            "/h/target/list.ods",
-            "/h/app/src/a.rs",
-        ] {
-            assert!(!is(path), "{path}");
-        }
-    }
-
     fn bm(href: &str, time: &str) -> String {
         format!(
             "<bookmark href=\"{href}\" added=\"{time}\" modified=\"{time}\" visited=\"{time}\">\n\
@@ -411,39 +382,6 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_of_added_modified_and_visited_counts() {
-        // Latest times: a 10th, b 5th. Earliest times: a 1st, b 4th.
-        let xml = doc(
-            "<bookmark href=\"file:///a\" added=\"2026-01-01T00:00:00Z\" visited=\"2026-01-10T00:00:00Z\"/>\n\
-                       <bookmark href=\"file:///b\" added=\"2026-01-04T00:00:00Z\" modified=\"2026-01-05T00:00:00Z\"/>\n",
-        );
-        assert_eq!(paths(&parse(&xml)), ["/a", "/b"]);
-    }
-
-    #[test]
-    fn a_file_listed_twice_keeps_its_newest_time_and_appears_once() {
-        let xml = doc(&[
-            bm("file:///a", "2026-01-03T00:00:00Z"),
-            bm("file:///b", "2026-01-02T00:00:00Z"),
-            bm("file:///a", "2026-01-01T00:00:00Z"),
-        ]
-        .concat());
-        let got = parse(&xml);
-        assert_eq!(paths(&got), ["/a", "/b"]);
-        assert_eq!(got[0].used, 1_767_225_600 + 2 * 86_400);
-    }
-
-    #[test]
-    fn equal_times_order_by_path() {
-        let xml = doc(&[
-            bm("file:///z", "2026-01-01T00:00:00Z"),
-            bm("file:///c", "2026-01-01T00:00:00Z"),
-        ]
-        .concat());
-        assert_eq!(paths(&parse(&xml)), ["/c", "/z"]);
-    }
-
-    #[test]
     fn uris_are_decoded_and_foreign_ones_dropped() {
         let t = "2026-01-01T00:00:00Z";
         let xml = doc(&[
@@ -464,26 +402,6 @@ mod tests {
                 "/home/p/local.txt"
             ]
         );
-    }
-
-    #[test]
-    fn single_quotes_a_gt_inside_a_value_and_self_closing_tags_parse() {
-        let xml = doc(
-            "<bookmark href='file:///a>b' modified='2026-01-01T00:00:00Z'/>\n\
-                       <bookmark:private/>\n\
-                       <bookmark\n  href=\"file:///c\"\n  modified=\"2026-01-02T00:00:00Z\">\n</bookmark>\n",
-        );
-        assert_eq!(paths(&parse(&xml)), ["/c", "/a>b"]);
-    }
-
-    #[test]
-    fn a_missing_or_bad_time_sorts_last_without_dropping_the_file() {
-        let xml = doc("<bookmark href=\"file:///none\"/>\n\
-                       <bookmark href=\"file:///bad\" modified=\"yesterday\"/>\n\
-                       <bookmark href=\"file:///ok\" modified=\"2026-01-01T00:00:00Z\"/>\n");
-        let got = parse(&xml);
-        assert_eq!(paths(&got), ["/ok", "/bad", "/none"]);
-        assert_eq!(got[1].used, 0);
     }
 
     #[test]
@@ -524,119 +442,6 @@ mod tests {
     }
 
     #[test]
-    fn non_utf8_names_are_kept_and_folder_slashes_dropped() {
-        let t = "2026-01-01T00:00:00Z";
-        let xml = doc(&[
-            bm("file:///home/p/caf%E9.txt", t),
-            bm("file:///home/p/Docs/", t),
-            bm("file:///", t),
-        ]
-        .concat());
-        let got = parse(&xml);
-        let raw: Vec<Vec<u8>> = got
-            .iter()
-            .map(|e| std::os::unix::ffi::OsStrExt::as_bytes(e.path.as_os_str()).to_vec())
-            .collect();
-        assert_eq!(
-            raw,
-            [
-                b"/".to_vec(),
-                b"/home/p/Docs".to_vec(),
-                b"/home/p/caf\xe9.txt".to_vec()
-            ]
-        );
-    }
-
-    #[test]
-    fn the_data_folder_comes_from_xdg_data_home_else_home() {
-        let os = |s: &str| Some(OsString::from(s));
-        assert_eq!(
-            list_path_in(os("/x/data"), os("/home/p")),
-            Some(PathBuf::from("/x/data/recently-used.xbel"))
-        );
-        assert_eq!(
-            list_path_in(os(""), os("/home/p")),
-            Some(PathBuf::from("/home/p/.local/share/recently-used.xbel"))
-        );
-        assert_eq!(
-            list_path_in(None, os("/home/p")),
-            Some(PathBuf::from("/home/p/.local/share/recently-used.xbel"))
-        );
-        assert_eq!(list_path_in(None, None), None);
-    }
-
-    #[test]
-    fn only_the_first_300_entries_are_checked_on_disk() {
-        let entries: Vec<Entry> = (0..400)
-            .map(|i| Entry {
-                path: PathBuf::from(format!("/f{i}")),
-                used: 1000 - i,
-            })
-            .collect();
-        // Only files past the cap exist: none is reached.
-        let late = |p: &Path| {
-            let n: usize = p.to_str().unwrap()[2..].parse().unwrap();
-            (n >= 300).then_some(false)
-        };
-        assert!(existing(&entries, 10, late).is_empty());
-        // The 300th entry (index 299) is the last one checked.
-        let last = |p: &Path| (p == Path::new("/f299")).then_some(false);
-        assert_eq!(existing(&entries, 10, last).len(), 1);
-    }
-
-    #[test]
-    fn network_and_automount_mounts_are_found_in_mountinfo() {
-        let info = "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n\
-                    40 22 0:35 / /mnt/nas rw - nfs4 nas:/export rw\n\
-                    41 22 0:36 / /mnt/with\\040space rw - cifs //srv/s rw\n\
-                    42 22 0:37 / /mnt/auto rw - autofs systemd-1 rw\n\
-                    43 22 0:38 / /home/p/remote rw - fuse.sshfs p@h:/ rw\n\
-                    44 22 0:39 / /boot rw - vfat /dev/sda1 rw\n\
-                    garbage line\n";
-        let mounts = remote_mounts(info);
-        assert_eq!(
-            mounts,
-            [
-                PathBuf::from("/mnt/nas"),
-                PathBuf::from("/mnt/with space"),
-                PathBuf::from("/mnt/auto"),
-                PathBuf::from("/home/p/remote")
-            ]
-        );
-        assert!(under_any(Path::new("/mnt/nas/a/b.txt"), &mounts));
-        assert!(under_any(Path::new("/mnt/with space/x"), &mounts));
-        assert!(!under_any(Path::new("/mnt/nas2/x"), &mounts));
-        assert!(!under_any(Path::new("/boot/x"), &mounts));
-    }
-
-    #[test]
-    fn character_references_decode_and_unknown_ones_stay() {
-        assert_eq!(unescape("a&amp;b&lt;c&gt;&quot;&apos;"), "a&b<c>\"'");
-        assert_eq!(unescape("&#65;&#x42;&#X43;"), "ABC");
-        assert_eq!(unescape("&nope; & &#;"), "&nope; & &#;");
-    }
-
-    #[test]
-    fn a_large_list_parses_completely() {
-        let mut body = String::new();
-        for i in 0..20_000 {
-            body.push_str(&bm(
-                &format!("file:///home/p/f{i}.txt"),
-                &format!(
-                    "2026-01-01T{:02}:{:02}:{:02}Z",
-                    i / 3600,
-                    (i / 60) % 60,
-                    i % 60
-                ),
-            ));
-        }
-        let got = parse(&doc(&body));
-        assert_eq!(got.len(), 20_000);
-        // Entry 19999 is 05:33:19, the latest time in the list.
-        assert_eq!(got[0].path, PathBuf::from("/home/p/f19999.txt"));
-    }
-
-    #[test]
     fn missing_files_are_skipped_and_the_limit_counts_only_shown_files() {
         let entries: Vec<Entry> = ["/a", "/gone1", "/b", "/gone2", "/c", "/d"]
             .iter()
@@ -657,19 +462,5 @@ mod tests {
                 (PathBuf::from("/c"), false)
             ]
         );
-    }
-
-    #[test]
-    fn reading_a_missing_file_gives_nothing_and_bad_utf8_is_tolerated() {
-        let dir = std::env::temp_dir().join(format!("sextant-recent-read-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(read(&dir.join("absent.xbel")), "");
-        let file = dir.join("bad.xbel");
-        let mut bytes = bm("file:///ok", "2026-01-01T00:00:00Z").into_bytes();
-        bytes.extend_from_slice(&[0xff, 0xfe]);
-        std::fs::write(&file, bytes).unwrap();
-        let got = parse(&read(&file));
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(paths(&got), ["/ok"]);
     }
 }

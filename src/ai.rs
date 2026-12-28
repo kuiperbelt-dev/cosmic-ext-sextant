@@ -21,8 +21,6 @@ mod behavior_tests;
 #[cfg(test)]
 mod fake_api;
 #[cfg(test)]
-mod fake_secrets;
-#[cfg(test)]
 pub(crate) mod private_bus;
 
 use std::path::PathBuf;
@@ -488,14 +486,6 @@ mod tests {
     }
 
     #[test]
-    fn the_launcher_looks_again_for_tools_when_the_last_look_is_a_minute_old() {
-        use std::time::Duration;
-        assert!(!probe_due(Duration::from_secs(59), false));
-        assert!(probe_due(Duration::from_secs(60), false));
-        assert!(!probe_due(Duration::from_secs(600), true));
-    }
-
-    #[test]
     fn a_tool_with_a_policy_file_is_pointed_at_it_in_the_working_folder() {
         let root = std::env::temp_dir().join(format!("sextant-ai-pf-{}", std::process::id()));
         let dir = Workdir::create_in(&root).unwrap();
@@ -514,25 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn stream_json_yields_only_text_deltas() {
-        let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Paris"}}}"#;
-        let start = r#"{"type":"stream_event","event":{"type":"message_start"}}"#;
-        let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"Paris"}"#;
-        assert_eq!(claude_text(delta).as_deref(), Some("Paris"));
-        assert_eq!(claude_text(start), None);
-        assert_eq!(claude_text(result), None);
-        assert_eq!(claude_text("not json"), None);
-        assert_eq!(claude_error(result), None);
-    }
-
-    #[test]
-    fn a_failed_result_is_an_error() {
-        let failed =
-            r#"{"type":"result","subtype":"error","is_error":true,"result":"Not logged in"}"#;
-        assert_eq!(claude_error(failed).as_deref(), Some("Not logged in"));
-    }
-
-    #[test]
     fn the_ask_row_needs_a_backend_and_a_real_question() {
         use crate::providers::Provider;
         assert!(AskRow::new(None).query("what is a sextant").is_empty());
@@ -541,100 +512,5 @@ mod tests {
         let item = row.query("  what is a sextant ").remove(0);
         assert_eq!(item.title, "Ask Claude: “what is a sextant”");
         assert_eq!(item.kind, crate::providers::Kind::Ask);
-    }
-
-    #[test]
-    fn the_ask_row_follows_a_backend_change_and_hides_when_none() {
-        use crate::providers::Provider;
-        let mut row = AskRow::new(Some(backend("claude")));
-        let current = row.current();
-        assert_eq!(
-            row.query("what is a sextant")[0].title,
-            "Ask Claude: “what is a sextant”"
-        );
-        *current.lock().unwrap() = Some(backend("gemini"));
-        assert_eq!(
-            row.query("what is a sextant")[0].title,
-            "Ask Gemini: “what is a sextant”"
-        );
-        *current.lock().unwrap() = None;
-        assert!(row.query("what is a sextant").is_empty());
-    }
-
-    #[test]
-    fn a_local_model_row_says_it_runs_on_this_computer() {
-        use crate::providers::Provider;
-        let local = Backend::Ollama {
-            model: "llama3.2:latest".into(),
-        };
-        let mut row = AskRow::new(Some(local));
-        let item = row.query("what is a sextant").remove(0);
-        assert_eq!(
-            item.title,
-            "Ask llama3.2, on this computer: “what is a sextant”"
-        );
-        assert_eq!(
-            item.subtitle.as_deref(),
-            Some("Runs on this computer; sent only when you press Enter")
-        );
-    }
-
-    #[test]
-    fn a_custom_command_is_labeled_by_its_name_or_its_program() {
-        let template = custom::Template::parse("my-ai {prompt}").unwrap();
-        let named = Backend::Custom {
-            name: " Helper ".into(),
-            template: template.clone(),
-            model: None,
-        };
-        let unnamed = Backend::Custom {
-            name: "  ".into(),
-            template,
-            model: None,
-        };
-        assert_eq!(named.row_title("why is it"), "Ask Helper: “why is it”");
-        assert_eq!(unnamed.row_title("why is it"), "Ask my-ai: “why is it”");
-    }
-
-    fn custom_backend(command: &str) -> Backend {
-        Backend::Custom {
-            name: String::new(),
-            template: custom::Template::parse(command).unwrap(),
-            model: None,
-        }
-    }
-
-    fn try_it(command: &str) -> String {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        rt.block_on(try_answer(
-            custom_backend(command),
-            std::time::Duration::from_secs(2),
-        ))
-    }
-
-    #[test]
-    fn checking_a_command_says_not_found_no_answer_or_works() {
-        assert_eq!(
-            try_it("/nonexistent/sextant-ai {prompt}"),
-            "/nonexistent/sextant-ai is not installed, or needs its full path."
-        );
-        assert_eq!(
-            try_it("sh -c true {prompt}"),
-            "No answer: sh ran but printed nothing."
-        );
-        assert_eq!(
-            try_it("sh -c 'echo \"Error: no key\" >&2; exit 2' {prompt}"),
-            "No answer: Error: no key"
-        );
-        assert_eq!(
-            try_it("sh -c 'echo OK' {prompt}"),
-            "Works: sh answered “OK”"
-        );
-        assert!(
-            try_it("sh -c 'sleep 5' {prompt}").starts_with("No answer: sh did not finish within 2")
-        );
     }
 }

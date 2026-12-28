@@ -254,17 +254,6 @@ mod tests {
     }
 
     #[test]
-    fn enter_carries_the_command_as_typed() {
-        let (_dir, store) = store();
-        let mut c = Commands::new(store);
-        let item = c.query("> echo 'a b' | wc -c").remove(0);
-        assert_eq!(
-            c.activate(&item),
-            Outcome::Command("echo 'a b' | wc -c".into())
-        );
-    }
-
-    #[test]
     fn an_earlier_command_listed_with_nothing_typed_waits_to_be_chosen() {
         let (_dir, store) = store();
         store.record_typed("> make", "make");

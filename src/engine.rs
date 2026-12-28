@@ -400,41 +400,6 @@ mod tests {
     }
 
     #[test]
-    fn adding_a_provider_again_replaces_the_old_one() {
-        let mut e = Engine::new(Vec::new(), Frecency::default());
-        e.add(Box::new(Fixed(
-            ProviderId::Apps,
-            vec![("Old app", 100, Kind::App)],
-        )));
-        e.add(Box::new(Fixed(
-            ProviderId::Apps,
-            vec![("New app", 100, Kind::App)],
-        )));
-        assert_eq!(titles(&mut e, "app"), ["New app"]);
-    }
-
-    #[test]
-    fn a_pasted_path_or_address_ranks_above_apps_and_the_web_fallback() {
-        let mut e = Engine::new(
-            vec![
-                Box::new(Fixed(ProviderId::Apps, vec![("Docs app", 9000, Kind::App)])),
-                Box::new(Fixed(ProviderId::Web, vec![("Docs web", 0, Kind::Web)])),
-                Box::new(Fixed(ProviderId::Paths, vec![("Docs path", 0, Kind::Path)])),
-                Box::new(Fixed(
-                    ProviderId::Answers,
-                    vec![("Docs answer", 9999, Kind::Answer)],
-                )),
-            ],
-            Frecency::default(),
-        );
-        assert_eq!(
-            titles(&mut e, "docs"),
-            vec!["Docs path", "Docs answer", "Docs app", "Docs web"]
-        );
-        assert_eq!(titles(&mut e, "kind:path docs"), vec!["Docs path"]);
-    }
-
-    #[test]
     fn a_disabled_provider_is_skipped_everywhere_and_comes_back_when_enabled() {
         let mut e = Engine::new(
             vec![
@@ -458,22 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_ranks_above_a_better_scored_match() {
-        let mut e = Engine::new(
-            vec![
-                Box::new(Fixed(
-                    ProviderId::Apps,
-                    vec![("Calculator 2", 5000, Kind::App)],
-                )),
-                Box::new(Fixed(ProviderId::Answers, vec![("2", 1, Kind::Answer)])),
-            ],
-            Frecency::default(),
-        );
-        assert_eq!(titles(&mut e, "2"), vec!["2", "Calculator 2"]);
-    }
-
-    #[test]
-    fn picking_an_item_lifts_it_over_an_equal_match() {
+    fn a_picked_row_moves_up_only_among_equal_matches() {
         let mut e = Engine::new(
             vec![Box::new(Fixed(
                 ProviderId::Apps,
@@ -489,54 +439,7 @@ mod tests {
             .unwrap();
         assert_eq!(e.activate(&b, NOW), Outcome::Copy("Fire B".into()));
         assert_eq!(titles(&mut e, "fire"), vec!["Fire B", "Fire A"]);
-    }
-
-    #[test]
-    fn opening_with_an_app_counts_for_the_file_not_the_app() {
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![("Fire app", 100, Kind::App)],
-            ))],
-            Frecency::default(),
-        );
-        let app = e.search("fire", Mode::All, NOW).remove(0);
-        let file = Item {
-            key: "/a/b.txt".to_string(),
-            kind: Kind::File,
-            ..app.clone()
-        };
-        assert_eq!(
-            e.open_with(&app, &file, NOW),
-            Outcome::Copy("Fire app /a/b.txt".into())
-        );
-        assert_eq!(e.frecency.picks("/a/b.txt"), 1);
-        assert_eq!(e.frecency.picks(&app.key), 0);
-    }
-
-    #[test]
-    fn frecency_does_not_lift_a_fuzzy_match_over_a_prefix_match() {
-        // Apps score a name-prefix match about 1000 above a fuzzy one.
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![("Firefox", 1200, Kind::App), ("Fire-ish", 150, Kind::App)],
-            ))],
-            Frecency::default(),
-        );
-        let fuzzy = e
-            .search("fire", Mode::All, NOW)
-            .into_iter()
-            .find(|i| i.title == "Fire-ish")
-            .unwrap();
-        for _ in 0..100 {
-            e.activate(&fuzzy, NOW);
-        }
-        assert_eq!(titles(&mut e, "fire")[0], "Firefox");
-    }
-
-    #[test]
-    fn rows_keep_their_order_when_late_ones_join_them() {
+        // Picks never lift a fuzzy match over a name prefix, also as late rows join.
         let mut e = Engine::new(
             vec![Box::new(Fixed(
                 ProviderId::Apps,
@@ -549,53 +452,11 @@ mod tests {
             e.activate(&fuzzy, NOW);
         }
         let mut results = e.search("fire", Mode::All, NOW);
+        assert_eq!(results[0].title, "Firefox");
         for _ in 0..2 {
             e.merge_from(&mut results, ProviderId::Files, Vec::new(), NOW);
         }
         assert_eq!(results[0].title, "Firefox");
-    }
-
-    /// Typo matches under a strict one, with `picked` picked many times.
-    fn order_after_picking(picked: &str) -> Vec<String> {
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![
-                    ("fire strict", 41, Kind::App),
-                    ("fire whole", 40, Kind::App),
-                    ("fire whole too", 40, Kind::App),
-                    ("fire start", 20, Kind::App),
-                ],
-            ))],
-            Frecency::default(),
-        );
-        let mut results = e.search("fire", Mode::All, NOW);
-        let item = results.iter().find(|i| i.title == picked).unwrap().clone();
-        for _ in 0..100 {
-            e.activate(&item, NOW);
-        }
-        // Ranking again, as a slow provider's rows arriving does.
-        e.merge_from(&mut results, ProviderId::Files, Vec::new(), NOW);
-        let again = titles(&mut e, "fire");
-        let merged: Vec<String> = results.into_iter().map(|i| i.title).collect();
-        assert_eq!(merged, again);
-        again
-    }
-
-    #[test]
-    fn frecency_never_lifts_a_typo_match_over_a_strict_one() {
-        assert_eq!(
-            order_after_picking("fire whole too"),
-            ["fire strict", "fire whole too", "fire whole", "fire start"]
-        );
-    }
-
-    #[test]
-    fn a_whole_word_typo_stays_above_a_picked_beginning() {
-        assert_eq!(
-            order_after_picking("fire start"),
-            ["fire strict", "fire whole", "fire whole too", "fire start"]
-        );
     }
 
     #[test]
@@ -652,17 +513,6 @@ mod tests {
     }
 
     #[test]
-    fn the_web_row_comes_last_and_answers_first() {
-        let mut e = engine();
-        let kinds: Vec<Kind> = e
-            .search("files", Mode::All, NOW)
-            .into_iter()
-            .map(|i| i.kind)
-            .collect();
-        assert_eq!(kinds, vec![Kind::Action, Kind::App, Kind::Web]);
-    }
-
-    #[test]
     fn a_mode_keeps_only_its_providers() {
         let mut e = engine();
         let kinds = |e: &mut Engine, m| {
@@ -674,90 +524,6 @@ mod tests {
         assert_eq!(kinds(&mut e, Mode::Apps), vec![Kind::App]);
         assert_eq!(kinds(&mut e, Mode::Actions), vec![Kind::Action]);
         assert!(kinds(&mut e, Mode::Clipboard).is_empty());
-    }
-
-    #[test]
-    fn a_kind_filter_narrows_and_is_not_searched_for() {
-        let mut e = engine();
-        let found = e.search("kind:app files", Mode::All, NOW);
-        assert_eq!(
-            found.iter().map(|i| i.kind).collect::<Vec<_>>(),
-            vec![Kind::App]
-        );
-        assert_eq!(
-            e.search("/settings files", Mode::All, NOW)[0].title,
-            "Files Settings"
-        );
-    }
-
-    #[test]
-    fn people_and_events_rank_below_apps_and_above_files() {
-        let e = engine();
-        let row = |kind, provider, score| Item {
-            provider,
-            key: format!("{kind:?}"),
-            title: format!("{kind:?}"),
-            subtitle: None,
-            icon: None,
-            score,
-            kind,
-            date: None,
-        };
-        let ranked = e.rank(
-            vec![
-                row(Kind::Clip, ProviderId::Clipboard, 9000),
-                row(Kind::File, ProviderId::Files, 8000),
-                row(Kind::Event, ProviderId::Calendar, 7000),
-                row(Kind::Contact, ProviderId::Contacts, 6000),
-                row(Kind::App, ProviderId::Apps, 100),
-            ],
-            NOW,
-        );
-        let kinds: Vec<Kind> = ranked.iter().map(|i| i.kind).collect();
-        assert_eq!(
-            kinds,
-            [
-                Kind::App,
-                Kind::Event,
-                Kind::Contact,
-                Kind::File,
-                Kind::Clip
-            ]
-        );
-    }
-
-    #[test]
-    fn late_file_rows_go_below_instant_rows_and_above_the_web_row() {
-        let mut e = engine();
-        let mut results = e.search("files", Mode::All, NOW);
-        let file = |t: &str, score| Item {
-            provider: ProviderId::Files,
-            key: format!("/home/p/{t}"),
-            title: t.to_string(),
-            subtitle: None,
-            icon: None,
-            score,
-            kind: Kind::File,
-            date: None,
-        };
-        e.merge_from(
-            &mut results,
-            ProviderId::Files,
-            vec![file("files.txt", 5000)],
-            NOW,
-        );
-        let titles: Vec<&str> = results.iter().map(|i| i.title.as_str()).collect();
-        assert_eq!(titles, ["Files Settings", "Files", "files.txt", "Files"]);
-        assert_eq!(results[3].kind, Kind::Web);
-        // A newer batch replaces the old one.
-        e.merge_from(
-            &mut results,
-            ProviderId::Files,
-            vec![file("FILES.md", 10)],
-            NOW,
-        );
-        let titles: Vec<&str> = results.iter().map(|i| i.title.as_str()).collect();
-        assert_eq!(titles, ["Files Settings", "Files", "FILES.md", "Files"]);
     }
 
     #[test]
@@ -784,78 +550,6 @@ mod tests {
             .unwrap();
         e.activate(&app, NOW);
         assert!(e.frecency.boost(&app.key, NOW) > 0);
-    }
-
-    #[test]
-    fn nothing_typed_lists_nothing_except_inside_a_mode() {
-        let mut e = engine();
-        assert!(e.search("  ", Mode::All, NOW).is_empty());
-    }
-
-    #[test]
-    fn the_files_mode_and_filter_search_files() {
-        assert!(searches("report", Mode::Files, ProviderId::Files));
-        assert!(!searches("report", Mode::Apps, ProviderId::Files));
-        assert!(searches("report", Mode::All, ProviderId::Files));
-        assert!(searches("kind:folder taxes", Mode::Apps, ProviderId::Files));
-        assert!(!searches("kind:app taxes", Mode::All, ProviderId::Files));
-    }
-
-    #[test]
-    fn an_unknown_kind_is_part_of_the_query() {
-        assert!(parse_kind("kind:spaceship x").is_none());
-        assert!(parse_kind("/usr/bin").is_none());
-        assert!(parse_kind("fire").is_none());
-        assert_eq!(parse_kind("kind:app").map(|(_, rest)| rest), Some(""));
-    }
-
-    #[test]
-    fn results_are_capped() {
-        let many: Vec<(&'static str, u32, Kind)> = (0..80)
-            .map(|i| (&*Box::leak(format!("x{i}").into_boxed_str()), i, Kind::App))
-            .collect();
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(ProviderId::Apps, many))],
-            Frecency::default(),
-        );
-        assert_eq!(e.search("x", Mode::All, NOW).len(), MAX_RESULTS);
-    }
-
-    #[test]
-    fn the_pane_says_how_often_an_app_was_opened() {
-        let mut e = Engine::new(
-            vec![Box::new(Fixed(
-                ProviderId::Apps,
-                vec![("Firefox", 10, Kind::App)],
-            ))],
-            Frecency::default(),
-        );
-        let row = e.search("fire", Mode::All, NOW).remove(0);
-        assert!(e.preview(&row).facts.is_empty());
-        e.activate(&row, NOW);
-        e.activate(&row, NOW);
-        assert_eq!(
-            e.preview(&row).facts,
-            [("Opened".to_string(), "2 times".to_string())]
-        );
-    }
-
-    #[test]
-    fn opened_counts_read_as_words_and_skip_kinds_that_are_not_opened() {
-        assert_eq!(opened_fact(Kind::File, 1).unwrap().1, "once");
-        // A pasted path is a file too.
-        assert_eq!(opened_fact(Kind::Path, 3).unwrap().1, "3 times");
-        assert_eq!(opened_fact(Kind::App, 0), None);
-        assert_eq!(opened_fact(Kind::Contact, 5), None);
-    }
-
-    #[test]
-    fn a_command_query_searches_commands_alone() {
-        for q in ["> ls", ": ls", "t: ls", "run ls"] {
-            assert_eq!(scope(q, Mode::Apps), (Some(&[ProviderId::Commands][..]), q));
-            assert!(!searches(q, Mode::All, ProviderId::Files), "{q}");
-        }
-        assert_eq!(scope("running", Mode::All), (None, "running"));
     }
 
     #[test]

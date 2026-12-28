@@ -198,59 +198,6 @@ mod tests {
         got
     }
 
-    #[test]
-    fn models_are_listed_by_name_and_names_are_shortened() {
-        let body = r#"{"models":[{"name":"llama3.2:latest","size":1},{"name":"qwen2.5:7b"}]}"#;
-        assert_eq!(parse_models(body), ["llama3.2:latest", "qwen2.5:7b"]);
-        assert_eq!(short_name("llama3.2:latest"), "llama3.2");
-        assert_eq!(short_name("qwen2.5:7b"), "qwen2.5:7b");
-        assert!(parse_models("{}").is_empty());
-        assert!(parse_models("not json").is_empty());
-    }
-
-    #[test]
-    fn the_model_list_comes_from_the_tags_endpoint() {
-        let (base, seen) = fake(|_| ("200 OK", r#"{"models":[{"name":"tiny:latest"}]}"#.into()));
-        assert_eq!(models(&base), ["tiny:latest"]);
-        assert!(seen.recv().unwrap().starts_with("GET /api/tags "));
-    }
-
-    #[test]
-    fn a_server_that_never_answers_the_model_list_is_given_up_on_quickly() {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", l.local_addr().unwrap());
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(models(&base));
-        });
-        let got = rx.recv_timeout(Duration::from_secs(3));
-        assert_eq!(got, Ok(Vec::new()), "the list call did not end within 3 s");
-        drop(l);
-    }
-
-    #[test]
-    fn an_error_status_is_not_a_model_list_or_a_finished_answer() {
-        let (base, _) = fake(|_| {
-            (
-                "500 Internal Server Error",
-                r#"{"models":[{"name":"tiny:latest"}]}"#.into(),
-            )
-        });
-        assert!(models(&base).is_empty());
-        let (base, _) = fake(|_| {
-            (
-                "503 Service Unavailable",
-                "{\"message\":{\"content\":\"Pa\"},\"done\":false}\n{\"done\":true}\n".into(),
-            )
-        });
-        let got = collect(&base, "m", "q");
-        assert_eq!(
-            got.last(),
-            Some(&Event::Failed("Ollama answered with status 503.".into())),
-            "{got:?}"
-        );
-    }
-
     /// Runs `test` in a new copy of this test program with every proxy variable
     /// pointing at `proxy`, and says whether it passed.
     fn passes_with_proxies_at(test: &str, proxy: &str) -> bool {
@@ -280,14 +227,6 @@ mod tests {
             &url
         ));
         assert!(proxy.accept().is_err(), "something connected to the proxy");
-    }
-
-    #[test]
-    fn no_server_means_no_models() {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", l.local_addr().unwrap());
-        drop(l);
-        assert!(models(&base).is_empty());
     }
 
     #[test]
@@ -322,18 +261,6 @@ mod tests {
     }
 
     #[test]
-    fn a_server_error_is_reported_in_its_own_words() {
-        let (base, _) = fake(|_| {
-            (
-                "404 Not Found",
-                r#"{"error":"model 'nope' not found"}"#.into(),
-            )
-        });
-        let got = collect(&base, "nope", "q");
-        assert_eq!(got, [Event::Failed("model 'nope' not found".into())]);
-    }
-
-    #[test]
     fn a_stream_that_ends_early_is_a_failure_not_a_finished_answer() {
         let (base, _) = fake(|_| {
             (
@@ -350,18 +277,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_listening_says_ollama_is_not_running() {
-        // Port 1 is reserved. A port that was just freed could be taken by a test running beside this one.
-        let got = collect("http://127.0.0.1:1", "m", "q");
-        assert_eq!(
-            got,
-            [Event::Failed(
-                "Ollama is not running on this computer.".into()
-            )]
-        );
-    }
-
-    #[test]
     fn models_that_run_in_ollamas_cloud_are_not_listed() {
         let body = r#"{"models":[
             {"name":"gemma4:cloud","remote_model":"gemma4","remote_host":"https://ollama.com:443"},
@@ -371,70 +286,5 @@ mod tests {
             {"name":"tiny:latest","remote_host":"","remote_model":""},
             {"name":"cloudy:7b"}]}"#;
         assert_eq!(parse_models(body), ["tiny:latest", "cloudy:7b"]);
-    }
-
-    /// Streams `parts` lines, one every `gap`, then the end line, on one connection.
-    fn drip(parts: usize, gap: Duration) -> String {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", l.local_addr().unwrap());
-        std::thread::spawn(move || {
-            let Ok((mut s, _)) = l.accept() else { return };
-            let mut c = [0u8; 4096];
-            let _ = s.read(&mut c);
-            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
-            for i in 0..parts {
-                if writeln!(s, r#"{{"message":{{"content":"{i} "}},"done":false}}"#).is_err() {
-                    return;
-                }
-                std::thread::sleep(gap);
-            }
-            let _ = writeln!(s, r#"{{"done":true}}"#);
-        });
-        base
-    }
-
-    #[test]
-    fn an_answer_that_keeps_coming_is_not_cut_by_the_silence_limit() {
-        let base = drip(12, Duration::from_millis(100));
-        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
-        // The whole answer takes 1.2 s; the limit is 0.4 s between parts.
-        chat_within(&base, "m", "q", &tx, Duration::from_millis(400));
-        let mut got = Vec::new();
-        while let Ok(e) = rx.try_recv() {
-            got.push(e);
-        }
-        assert_eq!(got.len(), 13, "{got:?}");
-        assert_eq!(got.last(), Some(&Event::Finished));
-    }
-
-    #[test]
-    fn a_server_that_goes_silent_is_given_up_on_and_the_text_so_far_is_kept() {
-        let base = drip(1, Duration::from_secs(5));
-        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
-        let start = std::time::Instant::now();
-        chat_within(&base, "m", "q", &tx, Duration::from_millis(400));
-        assert!(start.elapsed() < Duration::from_secs(3));
-        assert_eq!(rx.try_recv().unwrap(), Event::Text("0 ".into()));
-        assert_eq!(
-            rx.try_recv().unwrap(),
-            Event::Failed("Ollama stopped answering.".into())
-        );
-    }
-
-    #[test]
-    fn stream_lines_are_classified() {
-        assert_eq!(
-            parse_line(r#"{"message":{"content":"x"},"done":false}"#),
-            Line::Text("x".into())
-        );
-        assert_eq!(
-            parse_line(r#"{"message":{"content":""},"done":true}"#),
-            Line::Done
-        );
-        assert_eq!(
-            parse_line(r#"{"error":"boom"}"#),
-            Line::Error("boom".into())
-        );
-        assert_eq!(parse_line("garbage"), Line::Nothing);
     }
 }

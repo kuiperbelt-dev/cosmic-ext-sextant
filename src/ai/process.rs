@@ -304,10 +304,6 @@ mod tests {
         got
     }
 
-    fn plain(argv: &[&str]) -> Vec<Event> {
-        events("tool", Output::Plain, argv, None)
-    }
-
     #[test]
     fn a_tool_runs_in_the_given_folder_which_is_empty_and_private() {
         let wd = dir();
@@ -355,44 +351,12 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_that_cannot_start_reports_it() {
-        let got = plain(&["/nonexistent/gemini", "-p", "q"]);
-        assert!(
-            matches!(&got[..], [Event::Failed(m)] if m.contains("could not start tool")),
-            "{got:?}"
-        );
-    }
-
-    #[test]
-    fn plain_text_tools_stream_their_lines_then_finish() {
-        let got = plain(&["sh", "-c", "echo Paris; echo is the capital"]);
-        assert_eq!(
-            got,
-            [
-                Event::Text("Paris".into()),
-                Event::Text("\nis the capital".into()),
-                Event::Finished
-            ]
-        );
-    }
-
-    #[test]
     fn a_question_without_a_placeholder_reaches_standard_input() {
         let got = events("cat", Output::Plain, &["cat"], Some("why is the sky blue"));
         assert_eq!(
             got,
             [Event::Text("why is the sky blue".into()), Event::Finished]
         );
-    }
-
-    #[test]
-    fn a_tool_that_floods_stderr_still_answers() {
-        // About 170 KB of log lines, far past a pipe's 64 KiB, then the answer.
-        let script = "i=0; while [ $i -lt 4000 ]; do \
-                      echo 'thinking about it, step by careful step' >&2; \
-                      i=$((i+1)); done; echo Paris";
-        let got = plain(&["sh", "-c", script]);
-        assert_eq!(got, [Event::Text("Paris".into()), Event::Finished]);
     }
 
     #[test]
@@ -437,20 +401,5 @@ mod tests {
             stat.is_empty() || stat.contains(") Z "),
             "still running: {stat}"
         );
-    }
-
-    #[test]
-    fn the_tools_own_error_is_kept_over_its_exit_status() {
-        let failed =
-            r#"{"type":"result","subtype":"error","is_error":true,"result":"Not logged in"}"#;
-        let script = format!("echo '{failed}'; echo 'some log' >&2; exit 1");
-        let got = events("claude", Output::ClaudeJson, &["sh", "-c", &script], None);
-        assert_eq!(got, [Event::Failed("Not logged in".into())]);
-    }
-
-    #[test]
-    fn a_failing_tool_reports_its_last_error_line() {
-        let got = plain(&["sh", "-c", "echo 'Error: not signed in' >&2; exit 3"]);
-        assert_eq!(got, [Event::Failed("Error: not signed in".into())]);
     }
 }

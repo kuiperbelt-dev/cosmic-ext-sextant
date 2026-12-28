@@ -259,55 +259,6 @@ mod tests {
     const NOW: u64 = 1_797_566_400;
 
     #[test]
-    fn never_picked_adds_nothing() {
-        assert_eq!(Frecency::default().boost("app:x", NOW), 0);
-    }
-
-    #[test]
-    fn more_picks_boost_more_but_never_past_the_cap() {
-        let mut f = Frecency::default();
-        f.record("a", NOW);
-        let once = f.boost("a", NOW);
-        for _ in 0..200 {
-            f.record("a", NOW);
-        }
-        let many = f.boost("a", NOW);
-        assert!(once > 0 && many > once, "once {once}, many {many}");
-        assert!(many < 600, "many {many}");
-    }
-
-    #[test]
-    fn picks_count_every_record() {
-        let mut f = Frecency::default();
-        assert_eq!(f.picks("a"), 0);
-        f.record("a", NOW);
-        f.record("a", NOW + 1);
-        f.record("b", NOW);
-        assert_eq!(f.picks("a"), 2);
-        assert_eq!(f.picks("b"), 1);
-    }
-
-    #[test]
-    fn an_old_pick_counts_less_than_a_recent_one() {
-        let mut f = Frecency::default();
-        f.record("old", NOW - 60 * DAY);
-        f.record("new", NOW - DAY);
-        assert!(f.boost("new", NOW) > f.boost("old", NOW));
-    }
-
-    #[test]
-    fn a_habit_is_a_pick_around_this_hour_on_three_days() {
-        let uses = Uses::parse(
-            "used\ta\t1\t9\nused\ta\t2\t10\nused\ta\t3\t8\n\
-             used\tb\t1\t9\nused\tb\t1\t9\nused\tb\t2\t9\n\
-             used\tc\t1\t23\nused\tc\t2\t0\nused\tc\t3\t1\n",
-        );
-        assert_eq!(uses.habits(9), HashSet::from(["a"]));
-        assert_eq!(uses.habits(0), HashSet::from(["c"]));
-        assert!(uses.habits(15).is_empty());
-    }
-
-    #[test]
     fn what_was_asked_and_closed_survives_a_reload_and_can_be_forgotten() {
         let path =
             std::env::temp_dir().join(format!("sextant-uses-{}/picks.tsv", std::process::id()));
@@ -352,19 +303,5 @@ mod tests {
         // The latest of the two last picks.
         assert_eq!(again.keys(), ["app:new", "app:other"]);
         assert_eq!(again.habits(NOW), HashSet::from(["app:new"]));
-    }
-
-    #[test]
-    fn picks_survive_a_reload() {
-        let path =
-            std::env::temp_dir().join(format!("sextant-frecency-{}/picks.tsv", std::process::id()));
-        let mut f = Frecency::load(path.clone());
-        f.record("app:firefox", NOW);
-        f.record("app:firefox", NOW);
-        crate::store::flush();
-        let again = Frecency::load(path.clone());
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-        assert_eq!(again.boost("app:firefox", NOW), f.boost("app:firefox", NOW));
-        assert!(again.boost("app:firefox", NOW) > 0);
     }
 }

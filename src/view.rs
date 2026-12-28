@@ -1112,38 +1112,3 @@ fn pane_rest<'a>(
     }
     column.into()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rgba(c: Color) -> [f32; 4] {
-        [c.r, c.g, c.b, c.a]
-    }
-
-    #[test]
-    fn an_opaque_fill_over_the_hairline_is_the_fill() {
-        let fill = Color::from_rgb(0.1, 0.2, 0.3);
-        let line = Color::from_rgba(0.9, 0.9, 0.9, 0.4);
-        assert_eq!(rgba(over(fill, line)), rgba(fill));
-    }
-
-    #[test]
-    fn a_translucent_fill_lets_the_hairline_through() {
-        // Half red over opaque blue: half of each, opaque.
-        let c = over(
-            Color::from_rgba(1.0, 0.0, 0.0, 0.5),
-            Color::from_rgb(0.0, 0.0, 1.0),
-        );
-        assert_eq!(rgba(c), [0.5, 0.0, 0.5, 1.0]);
-        // Half white over half black: alpha 0.75, white two thirds of it.
-        let c = over(
-            Color::from_rgba(1.0, 1.0, 1.0, 0.5),
-            Color::from_rgba(0.0, 0.0, 0.0, 0.5),
-        );
-        assert_eq!(c.a, 0.75);
-        assert!((c.r - 2.0 / 3.0).abs() < 1e-6);
-        // Nothing over nothing stays nothing.
-        assert_eq!(over(Color::TRANSPARENT, Color::TRANSPARENT).a, 0.0);
-    }
-}

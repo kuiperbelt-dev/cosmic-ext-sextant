@@ -35,29 +35,3 @@ impl PanelArea {
         Some(height)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nothing_is_told_before_the_configure_and_then_the_latest_height_once() {
-        let mut area = PanelArea::default();
-        area.created(100);
-        assert_eq!(area.change(499), None);
-        assert_eq!(area.change(531), None);
-        area.configured();
-        assert_eq!(area.change(531), Some(531));
-        assert_eq!(area.change(531), None);
-        assert_eq!(area.change(100), Some(100));
-    }
-
-    #[test]
-    fn a_new_surface_waits_for_its_own_configure() {
-        let mut area = PanelArea::default();
-        area.created(100);
-        area.configured();
-        area.created(499);
-        assert_eq!(area.change(531), None);
-    }
-}

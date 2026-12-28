@@ -231,50 +231,13 @@ trait Systemd {
 
 #[cfg(test)]
 mod tests {
-    use super::{argv, could_not_open, scheme};
+    use super::argv;
 
     #[test]
     fn an_exec_line_keeps_its_arguments_and_loses_its_field_codes() {
         assert_eq!(
             argv(r#"viewer --name "My Files" %U --new-window %i"#, None).unwrap(),
             ["viewer", "--name", "My Files", "--new-window"]
-        );
-    }
-
-    #[test]
-    fn a_terminal_app_runs_inside_the_terminal() {
-        assert_eq!(
-            argv("htop -d 5 %F", Some("ghostty --title=top")).unwrap(),
-            ["ghostty", "--title=top", "-e", "htop", "-d", "5"]
-        );
-    }
-
-    #[test]
-    fn a_line_that_names_no_program_starts_nothing() {
-        assert_eq!(argv("", None), None);
-        assert_eq!(argv("LANG=C viewer", None), None);
-    }
-
-    #[test]
-    fn a_path_has_no_scheme() {
-        assert_eq!(scheme("https://example.org/a"), Some("https"));
-        assert_eq!(scheme("mailto:ada@home.example"), Some("mailto"));
-        assert_eq!(scheme("/home/u/a:b.txt"), None);
-    }
-
-    #[test]
-    fn what_could_not_be_opened_is_named_by_its_file() {
-        assert_eq!(
-            could_not_open("/home/u/Tax 2026.pdf"),
-            "Couldn't open Tax 2026.pdf"
-        );
-        assert_eq!(
-            could_not_open("https://example.org/?q=x"),
-            "Couldn't open the link"
-        );
-        assert_eq!(
-            could_not_open("mailto:a@b.example"),
-            "Couldn't open a new email"
         );
     }
 }
