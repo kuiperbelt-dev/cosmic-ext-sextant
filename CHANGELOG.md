@@ -3,6 +3,7 @@
 ## 0.9.0 (not released yet)
 
 - Type a path and Sextant lists what is in that folder, narrowed as you type. Tab fills in the selected name.
+- Recent files include what you opened from Sextant, also when the app does not add it to the desktop's list.
 
 ## 0.8.1 (2026-12-27)
 

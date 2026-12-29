@@ -124,6 +124,12 @@ impl Frecency {
         state.join("cosmic-ext-sextant/picks.tsv")
     }
 
+    /// The files and folders picked, each with when it was last.
+    pub fn files(&self) -> Vec<(PathBuf, u64)> {
+        let files = self.picks.iter().filter(|(k, _)| k.starts_with('/'));
+        files.map(|(k, &(_, at))| (k.into(), at)).collect()
+    }
+
     /// Picks of `key`, each counting half as much after every two weeks.
     pub fn weight(&self, key: &str, now: u64) -> f64 {
         let Some(&(count, last)) = self.picks.get(key) else {

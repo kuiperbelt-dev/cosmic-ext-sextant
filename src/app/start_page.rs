@@ -90,6 +90,8 @@ impl Sextant {
                 || commands::parse(q).is_some()
                 || examples::asked(q)
                 || crate::providers::answers::is_sum(q)
+                // What a typed path opened is among the recent files.
+                || crate::providers::paths::partial(q, std::path::Path::new("/")).is_some()
         };
         let texts = start::searches(self.history.newest_first(), skip);
         texts.iter().map(|q| search_row(q)).collect()
