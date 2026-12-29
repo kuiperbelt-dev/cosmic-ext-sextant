@@ -8,6 +8,7 @@
 //! except over instant rows that match only by typo.
 
 pub mod index;
+pub mod listing;
 pub mod recent;
 
 use std::path::{Path, PathBuf};
@@ -227,13 +228,25 @@ impl Files {
         }
     }
 
-    /// Searches on the worker. A newer search supersedes one still queued, whose
+    /// Searches on the worker; a typed path lists what its folder holds. A newer search supersedes one still queued, whose
     /// receiver then resolves to an error. An empty query lists the recently
     /// used files instead.
     pub fn search(&self, query: &str) -> oneshot::Receiver<Vec<Item>> {
         let (reply, rx) = oneshot::channel();
         if query.trim().is_empty() {
             let _ = self.recent_requests.send(reply);
+            return rx;
+        }
+        if let Some((dir, name)) = super::paths::partial(query, &home()) {
+            // A thread of its own: a drive that does not answer holds up no other search.
+            let found = self.found.clone();
+            let _ = std::thread::Builder::new()
+                .name("sextant-files-list".into())
+                .spawn(move || {
+                    let (hits, count) = listing::matching(&dir, &name, LIMIT);
+                    found.store(count, Ordering::Relaxed);
+                    let _ = reply.send(rows(hits));
+                });
             return rx;
         }
         let _ = self.requests.send(Request {
@@ -322,16 +335,22 @@ fn search_loop(
         let hits = newest_first(&req.query, hits, |p| {
             std::fs::metadata(p).and_then(|m| m.modified()).ok()
         });
-        let home = home();
-        let rows = hits.into_iter().map(|h| {
+        let _ = req.reply.send(rows(hits));
+    }
+}
+
+/// The rows of `hits`, each with its change time.
+fn rows(hits: Vec<Hit>) -> Vec<Item> {
+    let home = home();
+    hits.into_iter()
+        .map(|h| {
             let date = row_date(&h.path);
             Item {
                 date,
                 ..item(h, &home)
             }
-        });
-        let _ = req.reply.send(rows.collect());
-    }
+        })
+        .collect()
 }
 
 /// Reads the list at start, for each request and whenever it has changed since; the

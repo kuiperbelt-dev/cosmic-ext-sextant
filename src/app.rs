@@ -44,6 +44,8 @@ pub enum Message {
     /// The saved settings changed (the settings window wrote them).
     Settings(crate::config::Config),
     Query(String),
+    /// Tab: the typed path completed to a listed name.
+    Complete,
     /// Up and Down move the selection by one, Page keys by a screen.
     Move(i32),
     /// A page up (-1) or down (1): as many rows as are in view.
@@ -573,6 +575,27 @@ impl Sextant {
                 Message::LateResults(n, rx.await.ok())
             }
         }))
+    }
+
+    /// The typed path completed to the selected row, or to the first one listed when the
+    /// selected row is what is typed already.
+    fn completed(&self) -> Option<String> {
+        if self.ai.is_some() || self.open_with.is_some() {
+            return None;
+        }
+        let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+        crate::providers::paths::partial(&self.query, &home)?;
+        let selected = self.results.get(self.selected);
+        let listed = self.results.iter();
+        selected
+            .into_iter()
+            .chain(listed.filter(|i| i.provider == ProviderId::Files))
+            .filter(|i| crate::providers::paths::is_file_row(i))
+            .map(|i| {
+                let path = std::path::Path::new(&i.key);
+                crate::providers::paths::completed(&self.query, path, path.is_dir(), &home)
+            })
+            .find(|q| *q != self.query)
     }
 
     /// Makes the service behave as `config` says; runs at start and on every change.
@@ -1283,6 +1306,15 @@ impl Sextant {
                     ));
                 }
                 files
+            }
+            Message::Complete => {
+                let Some(q) = self.completed() else {
+                    return Task::none();
+                };
+                self.recall = None;
+                self.select_kept = false;
+                self.query = q;
+                Task::batch([self.refresh(), text_input::move_cursor_to_end(search_id())])
             }
             Message::Move(-1)
                 if self.selected == 0
@@ -2082,9 +2114,8 @@ impl Sextant {
             // Enter is read from the key event (key_message), which knows
             // whether Ctrl was held at that moment.
             .on_input(Message::Query)
-            // Tab would move the keyboard to the pane's buttons, which take
-            // Enter as well as the list.
-            .on_tab(Message::Done)
+            // Never on to the pane's buttons, which take Enter as well as the list.
+            .on_tab(Message::Complete)
             .on_unfocus(Message::Unfocused)
             // Focused as soon as it is built: keys that come with the keyboard, before
             // any focus task can run, are typed into it.

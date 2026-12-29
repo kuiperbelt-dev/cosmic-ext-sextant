@@ -1,5 +1,9 @@
 # Sextant changelog
 
+## 0.9.0 (not released yet)
+
+- Type a path and Sextant lists what is in that folder, narrowed as you type. Tab fills in the selected name.
+
 ## 0.8.1 (2026-12-27)
 
 - Messages in plain words.
