@@ -3,6 +3,7 @@
 ## 0.9.1 (not released yet)
 
 - Buttons and spacing follow the density set in COSMIC.
+- The launcher fits on short screens: it opens higher, and the list is shorter where it must be.
 
 ## 0.9.0 (2026-12-29)
 

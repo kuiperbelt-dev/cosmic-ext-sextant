@@ -4,6 +4,8 @@
 //! The view draws exactly these sizes, so the compositor can be told the panel's
 //! height before the panel is drawn.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use cosmic::cosmic_theme::Spacing;
 use sextant_answers::connector;
 
@@ -79,9 +81,55 @@ pub fn pane_min_height() -> u32 {
 pub const PANEL_RADIUS: f32 = 14.0;
 /// Larger than any chip is tall: fully rounded ends.
 pub const PILL_RADIUS: f32 = 100.0;
+/// How far under the top of the screen the panel opens, when the screen is tall enough.
+pub const PANEL_TOP: u32 = 140;
+/// The least space left above and below the panel on a short screen.
+const SCREEN_EDGE: u32 = 8;
+/// The height the compositor last gave a surface filling a screen, the smallest one's.
+static SCREEN: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The height the open launcher is laid out in: it must not change while it is up.
+static ROOM: AtomicU32 = AtomicU32::new(u32::MAX);
+
+/// Says how tall the shortest screen is, panel and dock left out.
+pub fn screen_measured(height: u32) {
+    SCREEN.store(height, Ordering::Relaxed);
+}
+
+/// Lays the launcher out for the screen as last measured.
+pub fn adopt_screen() {
+    ROOM.store(SCREEN.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+/// The list's height on a screen with room for all of it.
+fn list_wanted() -> u32 {
+    (9 * row_height() + 2).max(tallest_pane())
+}
+
+/// How much the panel is over what the screen holds.
+fn short_by() -> u32 {
+    let panel = field_height()
+        + chips_height()
+        + SEPARATOR_HEIGHT
+        + list_pad_top()
+        + list_wanted()
+        + list_pad_bottom();
+    (panel + 2 * SCREEN_EDGE).saturating_sub(ROOM.load(Ordering::Relaxed))
+}
+
 /// The list never grows past this; it scrolls instead.
 pub fn list_max() -> u32 {
-    (9 * row_height() + 2).max(tallest_pane())
+    list_wanted().saturating_sub(short_by())
+}
+
+/// The panel's distance from the top: less than [`PANEL_TOP`] when it would not fit under it.
+pub fn panel_top() -> u32 {
+    let below = panel_height(list_max()) + SCREEN_EDGE;
+    PANEL_TOP.min(ROOM.load(Ordering::Relaxed).saturating_sub(below))
+}
+
+/// The pane's picture box is this much lower where the list is cut, so the keys under it stay.
+fn pane_picture_height() -> u32 {
+    PANE_PICTURE_H.saturating_sub(short_by())
 }
 /// The AI answer takes the panel's full height.
 pub fn ai_list_height() -> u32 {
@@ -461,11 +509,11 @@ pub fn pane_width(inner: u32) -> u32 {
 }
 
 /// The box a file's thumbnail or a copied image is scaled into in the pane: the pane's content
-/// width and [`PANE_PICTURE_H`].
+/// width, and [`PANE_PICTURE_H`] high on a screen with room for it.
 pub fn pane_picture_size() -> (u32, u32) {
     (
         pane_width(inner_width()) - 2 * u32::from(pane_pad_x()),
-        PANE_PICTURE_H,
+        pane_picture_height(),
     )
 }
 

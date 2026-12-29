@@ -4,6 +4,9 @@
 //! takes no keyboard: one transparent pixel, stretched by the compositor, so nothing is drawn.
 //! A button press on one is a click outside. The surfaces are made on the toolkit's own
 //! connection before the launcher's, which is what puts them under it in the same layer.
+//!
+//! The same connection asks how tall a screen is for the launcher, with surfaces that are
+//! never shown.
 
 use std::ffi::c_void;
 use std::os::fd::AsFd;
@@ -52,9 +55,29 @@ impl Sheet {
     }
 }
 
+/// A surface asked for only to hear the size the compositor gives it.
+struct Probe {
+    surface: WlSurface,
+    layer: ZwlrLayerSurfaceV1,
+    output: WlOutput,
+}
+
+impl Probe {
+    fn destroy(self) {
+        self.layer.destroy();
+        self.surface.destroy();
+        if self.output.version() >= 3 {
+            self.output.release();
+        }
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     sheets: Vec<Sheet>,
+    probes: Vec<Probe>,
+    /// The smallest height the probes of this round have been given.
+    shortest: Option<u32>,
 }
 
 struct State {
@@ -81,16 +104,9 @@ impl Backdrop {
     /// Puts a surface on every screen. Call it before the launcher's surface is asked for.
     pub fn open(&self, namespace: &str) {
         self.close();
-        let registry = self.globals.registry();
-        let outputs: Vec<(u32, u32)> = self.globals.contents().with_list(|list| {
-            list.iter()
-                .filter(|g| g.interface == WlOutput::interface().name)
-                .map(|g| (g.name, g.version))
-                .collect()
-        });
+        let outputs = self.outputs();
         let mut shared = self.shared.lock().unwrap();
-        for (name, version) in outputs {
-            let output: WlOutput = registry.bind(name, version.min(3), &self.queue, ());
+        for output in outputs {
             let surface = self.compositor.create_surface(&self.queue, ());
             let layer = self.shell.get_layer_surface(
                 &surface,
@@ -114,6 +130,49 @@ impl Backdrop {
             });
         }
         let _ = self.connection.flush();
+    }
+
+    /// Asks how tall each screen is with its panel and dock left out, and tells
+    /// [`crate::layout::screen_measured`] the smallest.
+    pub fn measure(&self, namespace: &str) {
+        let outputs = self.outputs();
+        let mut shared = self.shared.lock().unwrap();
+        shared.probes.drain(..).for_each(Probe::destroy);
+        shared.shortest = None;
+        for output in outputs {
+            let surface = self.compositor.create_surface(&self.queue, ());
+            let layer = self.shell.get_layer_surface(
+                &surface,
+                Some(&output),
+                Layer::Background,
+                namespace.to_string(),
+                &self.queue,
+                (),
+            );
+            layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+            layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+            surface.commit();
+            shared.probes.push(Probe {
+                surface,
+                layer,
+                output,
+            });
+        }
+        let _ = self.connection.flush();
+    }
+
+    fn outputs(&self) -> Vec<WlOutput> {
+        let registry = self.globals.registry();
+        let found: Vec<(u32, u32)> = self.globals.contents().with_list(|list| {
+            list.iter()
+                .filter(|g| g.interface == WlOutput::interface().name)
+                .map(|g| (g.name, g.version))
+                .collect()
+        });
+        found
+            .into_iter()
+            .map(|(name, version)| registry.bind(name, version.min(3), &self.queue, ()))
+            .collect()
     }
 
     pub fn close(&self) {
@@ -224,7 +283,19 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
             return;
         };
         // Held while the requests go out, so the sheet cannot be destroyed under them.
-        let shared = state.shared.lock().unwrap();
+        let mut shared = state.shared.lock().unwrap();
+        if let Some(at) = shared.probes.iter().position(|p| p.layer == *layer) {
+            shared.probes.swap_remove(at).destroy();
+            if height > 0 {
+                shared.shortest = Some(shared.shortest.map_or(height, |h| h.min(height)));
+            }
+            if shared.probes.is_empty()
+                && let Some(shortest) = shared.shortest
+            {
+                crate::layout::screen_measured(shortest);
+            }
+            return;
+        }
         let Some(sheet) = shared.sheets.iter().find(|s| s.layer == *layer) else {
             return;
         };

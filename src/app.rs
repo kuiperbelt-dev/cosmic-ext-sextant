@@ -35,8 +35,6 @@ use crate::view;
 mod start_page;
 
 pub const APP_ID: &str = "dev.kuiperbelt.Sextant";
-/// Where the panel's top edge sits below the top of the screen.
-const PANEL_TOP: i32 = 140;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -376,6 +374,7 @@ impl Sextant {
         .then(|| crate::accounts::sign_in_row(&stuck));
         let hints = std::mem::take(&mut self.results);
         self.offers = sign_in.into_iter().chain(hints).collect();
+        layout::adopt_screen();
         // Before the kept text comes back: the recent files of the last read are listed now.
         self.results = self.untyped_rows().unwrap_or_default();
         let kept =
@@ -398,6 +397,7 @@ impl Sextant {
         // Before the launcher's own surface, so it lies under it.
         if let Some(backdrop) = &self.backdrop {
             backdrop.open(&format!("{APP_ID}.outside"));
+            backdrop.measure(&format!("{APP_ID}.probe"));
         }
         let surface = layer_surface::get_layer_surface(SctkLayerSurfaceSettings {
             id,
@@ -408,7 +408,7 @@ impl Sextant {
             output: IcedOutput::Active,
             namespace: APP_ID.to_string(),
             margin: IcedMargin {
-                top: PANEL_TOP - layout::SHADOW_PAD as i32,
+                top: layout::panel_top() as i32 - layout::SHADOW_PAD as i32,
                 ..IcedMargin::default()
             },
             size: Some((Some(surface_width()), Some(layout::surface_height()))),
@@ -1685,6 +1685,7 @@ impl Sextant {
                 let Some((backdrop, clicks)) = started else {
                     return Task::none();
                 };
+                backdrop.measure(&format!("{APP_ID}.probe"));
                 self.backdrop = Some(backdrop);
                 cosmic::task::stream(cosmic::iced::futures::StreamExt::map(clicks, |()| {
                     cosmic::Action::App(Message::ClickedOutside)
