@@ -35,8 +35,6 @@ use crate::view;
 mod start_page;
 
 pub const APP_ID: &str = "dev.kuiperbelt.Sextant";
-/// Where the panel's top edge sits below the top of the screen.
-const PANEL_TOP: i32 = 140;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -376,6 +374,7 @@ impl Sextant {
         .then(|| crate::accounts::sign_in_row(&stuck));
         let hints = std::mem::take(&mut self.results);
         self.offers = sign_in.into_iter().chain(hints).collect();
+        layout::adopt_screen();
         // Before the kept text comes back: the recent files of the last read are listed now.
         self.results = self.untyped_rows().unwrap_or_default();
         let kept =
@@ -398,6 +397,7 @@ impl Sextant {
         // Before the launcher's own surface, so it lies under it.
         if let Some(backdrop) = &self.backdrop {
             backdrop.open(&format!("{APP_ID}.outside"));
+            backdrop.measure(&format!("{APP_ID}.probe"));
         }
         let surface = layer_surface::get_layer_surface(SctkLayerSurfaceSettings {
             id,
@@ -408,7 +408,7 @@ impl Sextant {
             output: IcedOutput::Active,
             namespace: APP_ID.to_string(),
             margin: IcedMargin {
-                top: PANEL_TOP - layout::SHADOW_PAD as i32,
+                top: layout::panel_top() as i32 - layout::SHADOW_PAD as i32,
                 ..IcedMargin::default()
             },
             size: Some((Some(surface_width()), Some(layout::surface_height()))),
@@ -1685,6 +1685,7 @@ impl Sextant {
                 let Some((backdrop, clicks)) = started else {
                     return Task::none();
                 };
+                backdrop.measure(&format!("{APP_ID}.probe"));
                 self.backdrop = Some(backdrop);
                 cosmic::task::stream(cosmic::iced::futures::StreamExt::map(clicks, |()| {
                     cosmic::Action::App(Message::ClickedOutside)
@@ -2036,7 +2037,7 @@ impl Sextant {
     /// it replaced, so the panel stays as it was however few apps match.
     fn list_area(&self) -> u32 {
         if self.ai.is_some() {
-            return layout::AI_LIST_HEIGHT;
+            return layout::ai_list_height();
         }
         let rows = match &self.open_with {
             Some(choosing) => &choosing.back.results,
@@ -2044,7 +2045,7 @@ impl Sextant {
         };
         let heights = self.entries_of(rows).into_iter().map(layout::entry_height);
         if self.empty_note().is_some() {
-            return layout::AI_LIST_HEIGHT;
+            return layout::ai_list_height();
         }
         layout::list_height(&heights.collect::<Vec<_>>())
     }
@@ -2106,7 +2107,7 @@ impl Sextant {
             "Search, or type ? for examples"
         };
         let input = text_input::text_input(hint, &self.query)
-            .padding([0, layout::INPUT_PAD_X])
+            .padding([0, layout::input_pad_x()])
             .leading_icon(view::search_glyph(pal))
             .id(search_id())
             .style(view::field_style(pal))
@@ -2125,10 +2126,10 @@ impl Sextant {
             .height(Length::Fill)
             .push(view::field(field));
         if let Some(ai) = &self.ai {
-            let height = layout::panel_height(layout::AI_LIST_HEIGHT);
+            let height = layout::panel_height(layout::ai_list_height());
             body = body.push(view::separator(pal)).push(
                 widget::container(ai_panel(ai))
-                    .padding([layout::LIST_PAD_TOP as u16, layout::AI_PAD_X])
+                    .padding([layout::list_pad_top() as u16, layout::ai_pad_x()])
                     .height(Length::Fill),
             );
             return view::panel(pal, height, body);
@@ -2183,6 +2184,7 @@ impl Sextant {
                 shown.map(|(i, _)| i),
                 shown.map(|(_, p)| p),
                 self.preview_label.as_deref(),
+                layout::pane_height(layout::area_height(list)),
             );
             body = body
                 .push(view::separator(pal))
@@ -2253,7 +2255,7 @@ fn input_message(event: Event, status: event::Status, window: window::Id) -> Opt
             .then(|| {
                 Message::Wheel(match delta {
                     mouse::ScrollDelta::Lines { y, .. } => -y,
-                    mouse::ScrollDelta::Pixels { y, .. } => -y / layout::ROW_HEIGHT as f32,
+                    mouse::ScrollDelta::Pixels { y, .. } => -y / layout::row_height() as f32,
                 })
             }),
         event => key_message(event, status, window),
@@ -2717,7 +2719,7 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
     let body: Element<'_, Message> = match (&ai.error, ai.text.is_empty(), ai.done) {
         (Some(e), true, _) => {
             let mut column = widget::Column::new()
-                .spacing(12)
+                .spacing(cosmic::theme::spacing().space_xs)
                 .push(widget::text::body(format!("Couldn’t get an answer: {e}")));
             if points_to_settings(e) {
                 column = column
@@ -2727,7 +2729,7 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
         }
         // What arrived stays readable above the error that cut it short.
         (Some(e), false, _) => widget::Column::new()
-            .spacing(8)
+            .spacing(cosmic::theme::spacing().space_xxs)
             .push(widget::text::body(ai.text.as_str()))
             .push(widget::text::caption(format!("Stopped: {e}")))
             .into(),
@@ -2741,9 +2743,15 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
         "Escape goes back"
     };
     widget::Column::new()
-        .spacing(8)
+        .spacing(cosmic::theme::spacing().space_xxs)
         .push(widget::text::caption(format!("Asked: {}", ai.question)))
-        .push(widget::scrollable(widget::container(body).padding([4, 10])).height(Length::Fill))
+        .push(
+            widget::scrollable(widget::container(body).padding([
+                cosmic::theme::spacing().space_xxxs,
+                cosmic::theme::spacing().space_xs,
+            ]))
+            .height(Length::Fill),
+        )
         .push(widget::text::caption(hint))
         .into()
 }

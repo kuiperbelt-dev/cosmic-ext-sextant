@@ -111,7 +111,7 @@ python3 -I - "$work/frames" "$scale" << 'PY' | tee "$work/result.txt"
 """Finds the panel in each strip: the first and the last row darker than its shadow."""
 import pathlib, sys
 SCALE = int(sys.argv[2])
-TOP, SLACK = 140 * SCALE, 3   # app.rs, PANEL_TOP
+TOP, SLACK = 140 * SCALE, 3   # layout.rs, PANEL_TOP
 DARK = 75                     # the wallpaper under the darkest shadow is lighter than this
 seen, bad, heights, gaps = 0, [], set(), []
 frames = sorted(pathlib.Path(sys.argv[1]).glob("*.ppm"))

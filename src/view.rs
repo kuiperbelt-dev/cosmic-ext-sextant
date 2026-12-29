@@ -465,9 +465,9 @@ fn shadow_corner<'a>(rows: &[usize], columns: &[usize]) -> Element<'a, Message> 
 /// The search field's row.
 pub fn field<'a>(input: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     widget::container(input)
-        .padding([0, layout::FIELD_PAD_X])
+        .padding([0, layout::field_pad_x()])
         .width(Length::Fill)
-        .height(Length::Fixed(layout::FIELD_HEIGHT as f32))
+        .height(Length::Fixed(layout::field_height() as f32))
         .align_y(Alignment::Center)
         .into()
 }
@@ -501,7 +501,7 @@ pub fn search_glyph<'a>(pal: Palette) -> Element<'a, Message> {
     widget::container(
         widget::icon::from_name("system-search-symbolic").size(layout::SEARCH_GLYPH_SIZE),
     )
-    .padding(layout::SEARCH_GLYPH_PAD)
+    .padding(layout::search_glyph_pad())
     .class(cosmic::style::Container::custom(move |_: &Theme| {
         container::Style {
             icon_color: Some(pal.muted),
@@ -531,7 +531,7 @@ pub fn chips<'a>(
     hidden: impl Fn(Mode) -> bool,
 ) -> Element<'a, Message> {
     let mut row = widget::Row::new()
-        .spacing(layout::CHIP_GAP)
+        .spacing(layout::chip_gap())
         .align_y(Alignment::Center);
     for (n, mode) in std::iter::once(Mode::All).chain(Mode::BROWSE).enumerate() {
         if hidden(mode) {
@@ -540,7 +540,7 @@ pub fn chips<'a>(
         let on = mode == active;
         let label = if on { pal.accent } else { pal.muted };
         let mut content = widget::Row::new()
-            .spacing(layout::CHIP_INNER_GAP)
+            .spacing(layout::chip_inner_gap())
             .align_y(Alignment::Center)
             .push(widget::text::caption(mode.label()).class(text_color(label)));
         if n > 0 {
@@ -548,7 +548,9 @@ pub fn chips<'a>(
                 .push(widget::text::caption(format!("Ctrl+{n}")).class(text_color(pal.faint)));
         }
         let chip = widget::container(content)
-            .padding([layout::CHIP_PAD_Y, layout::CHIP_PAD_X])
+            .padding([0, layout::chip_pad_x()])
+            .height(Length::Fixed(layout::chip_height() as f32))
+            .align_y(Alignment::Center)
             .class(fill(
                 if on { pal.chip_active } else { pal.chip },
                 [layout::PILL_RADIUS; 4],
@@ -556,16 +558,18 @@ pub fn chips<'a>(
         row = row.push(widget::mouse_area(chip).on_press(Message::SetMode(mode)));
     }
     widget::container(row)
-        .padding([0, layout::CHIPS_PAD_X])
+        .padding([0, layout::chips_pad_x()])
         .width(Length::Fill)
-        .height(Length::Fixed(layout::CHIPS_HEIGHT as f32))
+        .height(Length::Fixed(layout::chips_height() as f32))
         .align_y(Alignment::Start)
         .into()
 }
 
 /// What an empty list says, where the rows would be, with "Turn on" for a kind that is off.
 pub fn empty_list<'a>(pal: Palette, text: Option<String>, turn_on: bool) -> Element<'a, Message> {
-    let mut column = widget::Column::new().spacing(12).align_x(Alignment::Center);
+    let mut column = widget::Column::new()
+        .spacing(cosmic::theme::spacing().space_xs)
+        .align_x(Alignment::Center);
     if let Some(text) = text {
         column = column.push(widget::text::body(text).class(text_color(pal.muted)));
     }
@@ -584,7 +588,9 @@ pub fn empty_list<'a>(pal: Palette, text: Option<String>, turn_on: bool) -> Elem
 /// was, and Undo. Nothing else in the panel moves for it.
 pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Message> {
     let mut line = widget::Row::new()
-        .spacing(layout::CHIP_GAP)
+        .spacing(layout::chip_gap())
+        .height(Length::Fixed(layout::chip_height() as f32))
+        .align_y(Alignment::Center)
         .push(one_line(
             widget::text::body(text).class(text_color(pal.text)),
         ))
@@ -601,9 +607,9 @@ pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Me
             ));
     }
     widget::container(line)
-        .padding([layout::CHIP_PAD_Y, layout::CHIPS_PAD_X])
+        .padding([0, layout::chips_pad_x()])
         .width(Length::Fill)
-        .height(Length::Fixed(layout::CHIPS_HEIGHT as f32))
+        .height(Length::Fixed(layout::chips_height() as f32))
         .align_y(Alignment::Start)
         .into()
 }
@@ -617,7 +623,9 @@ pub fn open_with_line<'a>(pal: Palette, file: &str, found: bool) -> Element<'a, 
         format!("No matching app opens {file}")
     };
     let line = widget::Row::new()
-        .spacing(layout::CHIP_GAP)
+        .spacing(layout::chip_gap())
+        .height(Length::Fixed(layout::chip_height() as f32))
+        .align_y(Alignment::Center)
         .push(one_line(
             widget::text::caption(text).class(text_color(pal.muted)),
         ))
@@ -630,9 +638,9 @@ pub fn open_with_line<'a>(pal: Palette, file: &str, found: bool) -> Element<'a, 
             Message::Escape,
         ));
     widget::container(line)
-        .padding([layout::CHIP_PAD_Y, layout::CHIPS_PAD_X])
+        .padding([0, layout::chips_pad_x()])
         .width(Length::Fill)
-        .height(Length::Fixed(layout::CHIPS_HEIGHT as f32))
+        .height(Length::Fixed(layout::chips_height() as f32))
         .align_y(Alignment::Start)
         .into()
 }
@@ -674,10 +682,10 @@ pub fn list<'a>(
         .clip(true);
     widget::container(rows)
         .padding(Padding {
-            top: layout::LIST_PAD_TOP as f32,
-            bottom: layout::LIST_PAD_BOTTOM as f32,
-            left: layout::LIST_PAD_X as f32,
-            right: layout::LIST_PAD_X as f32,
+            top: layout::list_pad_top() as f32,
+            bottom: layout::list_pad_bottom() as f32,
+            left: layout::list_pad_x() as f32,
+            right: layout::list_pad_x() as f32,
         })
         .width(Length::Fixed(
             layout::list_width(layout::inner_width()) as f32
@@ -711,12 +719,12 @@ fn header<'a>(pal: Palette, label: &str) -> Element<'a, Message> {
     )
     .padding([
         0,
-        layout::HEADER_PAD_X,
-        layout::HEADER_PAD_BOTTOM,
-        layout::HEADER_PAD_X,
+        layout::header_pad_x(),
+        layout::header_pad_bottom(),
+        layout::header_pad_x(),
     ])
     .width(Length::Fill)
-    .height(Length::Fixed(layout::HEADER_HEIGHT as f32))
+    .height(Length::Fixed(layout::header_height() as f32))
     .align_y(Alignment::End)
     .into()
 }
@@ -760,7 +768,7 @@ fn row<'a>(
         ));
     }
     let mut line = widget::Row::new()
-        .spacing(layout::ROW_GAP)
+        .spacing(layout::row_gap())
         .align_y(Alignment::Center)
         .push(
             widget::container(icon)
@@ -795,7 +803,7 @@ fn selectable<'a>(
     content: Element<'a, Message>,
     selected: bool,
 ) -> Element<'a, Message> {
-    let bar_height = layout::ROW_HEIGHT as f32 - 2.0 * SELECTION_BAR_INSET;
+    let bar_height = layout::row_height() as f32 - 2.0 * SELECTION_BAR_INSET;
     let bar = widget::container(widget::Space::new())
         .width(Length::Fixed(SELECTION_BAR_WIDTH))
         .height(Length::Fixed(bar_height))
@@ -812,12 +820,12 @@ fn selectable<'a>(
         .push(bar)
         .push(
             widget::container(content)
-                .padding([0, layout::ROW_PAD_RIGHT, 0, layout::ROW_PAD_LEFT])
+                .padding([0, layout::row_pad_right(), 0, layout::row_pad_left()])
                 .width(Length::Fill),
         );
     widget::container(inner)
         .width(Length::Fill)
-        .height(Length::Fixed(layout::ROW_HEIGHT as f32))
+        .height(Length::Fixed(layout::row_height() as f32))
         .align_y(Alignment::Center)
         .clip(true)
         .class(fill(
@@ -845,6 +853,7 @@ pub fn pane<'a>(
     item: Option<&'a Item>,
     preview: Option<&'a Preview>,
     preview_key: Option<&'a str>,
+    height: u32,
 ) -> Element<'a, Message> {
     let content: Element<'a, Message> = match (item, preview) {
         // A hint in the answer's place has nothing to show large.
@@ -855,15 +864,15 @@ pub fn pane<'a>(
             let query = item.key.strip_prefix("answer:").unwrap_or_default();
             answer_pane(pal, item, preview, query)
         }
-        (Some(item), Some(preview)) => item_pane(pal, item, preview, preview_key),
+        (Some(item), Some(preview)) => item_pane(pal, item, preview, preview_key, height),
         _ => widget::Space::new().into(),
     };
     widget::container(content)
         .padding([
-            layout::PANE_PAD_TOP,
-            layout::PANE_PAD_X,
-            layout::PANE_PAD_BOTTOM,
-            layout::PANE_PAD_X,
+            layout::pane_pad_top(),
+            layout::pane_pad_x(),
+            layout::pane_pad_bottom(),
+            layout::pane_pad_x(),
         ])
         .width(Length::Fixed(
             layout::pane_width(layout::inner_width()) as f32
@@ -887,6 +896,9 @@ fn text_button<'a>(
         s.text_color = Some(color);
         s
     };
+    let content = widget::container(content)
+        .height(Length::Fixed(layout::chip_height() as f32))
+        .align_y(Alignment::Center);
     widget::button::custom(content)
         .width(width)
         .padding(0)
@@ -926,6 +938,7 @@ fn item_pane<'a>(
     item: &'a Item,
     preview: &'a Preview,
     preview_key: Option<&'a str>,
+    height: u32,
 ) -> Element<'a, Message> {
     let (title, description) = match layout::short_web(&item.title) {
         Some((name, quoted)) if matches!(item.kind, Kind::Web | Kind::Ask) => {
@@ -950,8 +963,8 @@ fn item_pane<'a>(
             ))
             .class(text_color(pal.text));
         return column
-            .push(pane_rest(pal, item, preview, preview_key))
-            .push(widget::Space::new().height(layout::PANE_BLOCK_GAP))
+            .push(pane_rest(pal, item, preview, preview_key, true))
+            .push(widget::Space::new().height(layout::pane_block_gap()))
             .push(
                 widget::container(text)
                     .width(Length::Fill)
@@ -963,20 +976,45 @@ fn item_pane<'a>(
             .into();
     }
     let has_picture = preview.picture_source.is_some() || preview.thumbnail.is_some();
+    // Thumbnails exist only with the previewer, which is when the preview key is set.
+    // Then a file without one has its icon in a larger square.
+    let boxed = preview_key.is_some() && crate::providers::paths::is_file_row(item);
+    let side = if boxed {
+        layout::PANE_ICON_BOX
+    } else {
+        layout::PANE_ICON_SIZE
+    };
+    let (wanted, least) = if has_picture {
+        (layout::PANE_PICTURE_H, layout::PANE_PICTURE_LEAST)
+    } else if item.kind != Kind::Clip {
+        (u32::from(side), u32::from(side))
+    } else {
+        (0, 0)
+    };
+    // A picture's facts share one line, but for a copied image's.
+    let one_row = item.kind != Kind::Clip && has_picture;
+    let facts_rows = if one_row {
+        u32::from(!preview.facts.is_empty())
+    } else {
+        preview.facts.len() as u32
+    };
+    let text = layout::PaneText {
+        about: u32::from(description.is_some()) + u32::from(item.kind == Kind::Ask),
+        body: preview.body.len() as u32,
+        keys: layout::pane_actions(item, preview.enter, preview_key).len() as u32,
+        facts: facts_rows,
+    };
+    let (picture_h, show_facts) = layout::pane_fit(height, wanted, least, text);
     if has_picture {
         column = column
-            .push(picture_box(item, preview))
-            .push(widget::Space::new().height(layout::PANE_ICON_GAP));
+            .push(picture_box(item, preview, picture_h))
+            .push(widget::Space::new().height(layout::pane_icon_gap()));
     } else if item.kind != Kind::Clip {
         let size = layout::PANE_ICON_SIZE;
         let icon: Element<'a, Message> = match preview.icon.as_ref().or(item.icon.as_ref()) {
             Some(h) => widget::icon(h.clone()).size(size).into(),
             None => widget::Space::new().width(size).height(size).into(),
         };
-        // Thumbnails exist only with the previewer, which is when the preview key is set.
-        // Then a file without one has its icon in a larger square.
-        let boxed = preview_key.is_some() && crate::providers::paths::is_file_row(item);
-        let side = if boxed { layout::PANE_ICON_BOX } else { size };
         column = column
             .push(
                 widget::container(icon)
@@ -985,7 +1023,7 @@ fn item_pane<'a>(
                     .align_x(Alignment::Center)
                     .align_y(cosmic::iced::alignment::Vertical::Center),
             )
-            .push(widget::Space::new().height(layout::PANE_ICON_GAP));
+            .push(widget::Space::new().height(layout::pane_icon_gap()));
     }
     column = column.push(heading(title, layout::PANE_TITLE_SIZE));
     if let Some(d) = description {
@@ -998,28 +1036,32 @@ fn item_pane<'a>(
         ));
     }
     column
-        .push(pane_rest(pal, item, preview, preview_key))
+        .push(pane_rest(pal, item, preview, preview_key, show_facts))
         .into()
 }
 
-/// The place of a file's thumbnail or a copied image. It has one size with and without its
-/// picture, so the picture arriving moves nothing. A file's icon stands in for it meanwhile.
-fn picture_box<'a>(item: &'a Item, preview: &'a Preview) -> Element<'a, Message> {
+/// The place of a file's thumbnail or a copied image, `height` high. It has one size with and
+/// without its picture, so the picture arriving moves nothing. A file's icon stands in for it
+/// meanwhile.
+fn picture_box<'a>(item: &'a Item, preview: &'a Preview, height: u32) -> Element<'a, Message> {
     let size = layout::PANE_ICON_SIZE;
     let icon = preview.icon.as_ref().or(item.icon.as_ref());
     let content: Element<'a, Message> = match (&preview.thumbnail, icon) {
-        (Some(p), _) => widget::image(p.handle.clone())
-            .width(Length::Fixed(p.size.0 as f32))
-            .height(Length::Fixed(p.size.1 as f32))
-            .content_fit(cosmic::iced::ContentFit::Fill)
-            .into(),
+        (Some(p), _) => {
+            let scale = (height as f32 / p.size.1 as f32).min(1.0);
+            widget::image(p.handle.clone())
+                .width(Length::Fixed((p.size.0 as f32 * scale).round()))
+                .height(Length::Fixed((p.size.1 as f32 * scale).round()))
+                .content_fit(cosmic::iced::ContentFit::Fill)
+                .into()
+        }
         (None, Some(h)) if item.kind != Kind::Clip => widget::icon(h.clone()).size(size).into(),
         (None, _) => widget::Space::new().into(),
     };
-    let (box_w, box_h) = layout::pane_picture_size();
+    let (box_w, _) = layout::pane_picture_size();
     widget::container(content)
         .width(Length::Fixed(box_w as f32))
-        .height(Length::Fixed(box_h as f32))
+        .height(Length::Fixed(height as f32))
         .align_y(cosmic::iced::alignment::Vertical::Center)
         .into()
 }
@@ -1032,14 +1074,14 @@ fn answer_pane<'a>(
     query: &'a str,
 ) -> Element<'a, Message> {
     widget::Column::new()
-        .spacing(layout::ANSWER_LINE_GAP)
+        .spacing(layout::answer_line_gap())
         .push(pane_text(layout::question_lead(query), pal.muted))
         .push(heading(
             &item.title,
             layout::answer_size(item.title.chars().count()),
         ))
         .push(pane_text(answer_note(item, query), pal.muted))
-        .push(pane_rest(pal, item, preview, None))
+        .push(pane_rest(pal, item, preview, None, true))
         .into()
 }
 
@@ -1049,9 +1091,11 @@ fn pane_rest<'a>(
     item: &'a Item,
     preview: &'a Preview,
     preview_key: Option<&str>,
+    show_facts: bool,
 ) -> Element<'a, Message> {
-    let mut column = widget::Column::new().spacing(layout::PANE_LINE_GAP);
-    let block_gap = || widget::Space::new().height(layout::PANE_BLOCK_GAP - layout::PANE_LINE_GAP);
+    let mut column = widget::Column::new().spacing(layout::pane_line_gap());
+    let block_gap =
+        || widget::Space::new().height(layout::pane_block_gap() - layout::pane_line_gap());
     if !preview.body.is_empty() && preview.text_source.is_none() {
         column = column.push(block_gap());
         for line in &preview.body {
@@ -1062,11 +1106,12 @@ fn pane_rest<'a>(
     if !actions.is_empty() {
         column = column.push(block_gap());
     }
+    let mut keys = widget::Column::new();
     for a in actions {
         let line = widget::Row::new()
             .push(one_line(widget::text(a.label).size(layout::PANE_TEXT_SIZE)).width(Length::Fill))
             .push(pane_text(a.keys, pal.faint));
-        column = column.push(text_button(
+        keys = keys.push(text_button(
             pal.text,
             pal.accent,
             line.into(),
@@ -1082,15 +1127,19 @@ fn pane_rest<'a>(
             },
         ));
     }
+    column = column.push(keys);
+    if !show_facts {
+        return column.into();
+    }
     // Beside a file's picture there is room for one line of facts.
     let one_row = item.kind != Kind::Clip
         && (preview.picture_source.is_some() || preview.thumbnail.is_some());
     if one_row && !preview.facts.is_empty() {
-        let mut line = widget::Row::new().spacing(layout::ROW_GAP);
+        let mut line = widget::Row::new().spacing(layout::row_gap());
         for (label, value) in &preview.facts {
             line = line.push(
                 widget::Row::new()
-                    .spacing(layout::CHIP_INNER_GAP)
+                    .spacing(layout::chip_inner_gap())
                     .push(pane_text(label.as_str(), pal.faint))
                     .push(pane_text(value.as_str(), pal.muted)),
             );
@@ -1101,7 +1150,7 @@ fn pane_rest<'a>(
         for (label, value) in &preview.facts {
             column = column.push(
                 widget::Row::new()
-                    .spacing(layout::ROW_GAP)
+                    .spacing(layout::row_gap())
                     .push(
                         pane_text(label.as_str(), pal.faint)
                             .width(Length::Fixed(layout::FACT_LABEL_WIDTH)),
