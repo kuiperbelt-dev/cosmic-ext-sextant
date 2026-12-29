@@ -21,7 +21,7 @@ import time
 ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 43: "\\zxcvbnm,./", 57: " "}
 CODES = {char: first + i for first, row in ROWS.items() for i, char in enumerate(row)}
 SHIFTED = dict(zip('!@#$%^&*()_+{}:"~|<>?', "1234567890-=[];'`\\,./"))
-NAMES = {"Escape": 1, "BackSpace": 14, "Return": 28, "Up": 103, "Down": 108}
+NAMES = {"Escape": 1, "BackSpace": 14, "Tab": 15, "Return": 28, "Up": 103, "Down": 108}
 HELD = {"ctrl": (29, 4), "shift": (42, 1), "super": (125, 64)}  # key number, modifier bit
 KEYMAP = b"""xkb_keymap {
   xkb_keycodes { include "evdev+aliases(qwerty)" };

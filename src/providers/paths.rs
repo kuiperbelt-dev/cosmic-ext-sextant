@@ -1,7 +1,7 @@
 //! A pasted path or web address: "~/Documents/my notes.md", "/etc/fstab",
 //! "file:///home/x/a%20b.pdf" or "https://github.com/pop-os" gets one row at the
-//! very top that opens it. A path that doesn't exist gets no row, so a
-//! half-typed one just searches.
+//! very top that opens it. A path that doesn't exist gets no row here; what its
+//! folder holds is listed by the file provider, and Tab completes it.
 
 use std::path::{Path, PathBuf};
 
@@ -102,6 +102,34 @@ pub fn parse(query: &str, home: &Path) -> Option<Target> {
         return Some(Target::Path(PathBuf::from(trim_slashes(q))));
     }
     None
+}
+
+/// The folder a typed path is in and the start of the name typed after its last slash.
+/// None when `query` is not a path typed by hand.
+pub fn partial(query: &str, home: &Path) -> Option<(PathBuf, String)> {
+    let q = query.trim_start().trim_start_matches(['"', '\'']);
+    let (dir, name) = q.rsplit_once('/')?;
+    let dir = match dir.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) => home.join(rest.strip_prefix('/')?.trim_start_matches('/')),
+        None if dir.is_empty() => PathBuf::from("/"),
+        None if dir.starts_with('/') => PathBuf::from(dir),
+        None => return None,
+    };
+    Some((dir, name.to_string()))
+}
+
+/// `path` as a query, written from `~` when `query` is; a folder ends in a slash.
+pub fn completed(query: &str, path: &Path, dir: bool, home: &Path) -> String {
+    let typed = query.trim_start().trim_start_matches(['"', '\'']);
+    let mut text = match path.strip_prefix(home) {
+        Ok(rest) if typed.starts_with('~') => format!("~/{}", rest.display()),
+        _ => path.display().to_string(),
+    };
+    if dir && !text.ends_with('/') {
+        text.push('/');
+    }
+    text
 }
 
 /// "github.com" for "user@github.com:443/x?y"; empty when there is none.

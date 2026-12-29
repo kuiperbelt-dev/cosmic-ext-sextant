@@ -34,7 +34,7 @@ impl Mode {
             Mode::All => None,
             Mode::Apps => Some(&[ProviderId::Apps, ProviderId::Windows]),
             Mode::Actions => Some(&[ProviderId::Actions]),
-            Mode::Files => Some(&[ProviderId::Files]),
+            Mode::Files => Some(&[ProviderId::Files, ProviderId::Paths]),
             Mode::Clipboard => Some(&[ProviderId::Clipboard]),
         }
     }
