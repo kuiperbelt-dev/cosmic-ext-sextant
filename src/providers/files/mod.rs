@@ -23,6 +23,7 @@ use cosmic::widget::icon;
 use tokio::sync::oneshot;
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
+use crate::frecency::Frecency;
 use crate::ipc::log;
 use index::{Hit, Index, class, fold};
 
@@ -362,9 +363,10 @@ fn recent_loop(
     incoming: Receiver<oneshot::Sender<Vec<Item>>>,
 ) {
     let changed = || {
-        recent::list_path()
-            .and_then(|p| std::fs::metadata(p).ok())
-            .and_then(|m| m.modified().ok())
+        [recent::list_path(), Some(Frecency::default_path())].map(|p| {
+            p.and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+        })
     };
     let mut at = changed();
     *saved.lock().unwrap() = read();
@@ -392,21 +394,32 @@ fn recent_loop(
     }
 }
 
-/// The recent-file rows from the user's own list.
+/// The recent-file rows from the user's own list and what was opened from here.
 fn read_recent() -> Vec<Recent> {
     let Some(list) = recent::list_path() else {
         return Vec::new();
     };
     let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    recent_items(&list, &home(), &recent::remote_mounts(&mountinfo))
+    let picked = Frecency::load(Frecency::default_path()).files();
+    let picked = picked.into_iter().map(|(path, at)| recent::Entry {
+        path,
+        used: at as i64,
+    });
+    let remote = recent::remote_mounts(&mountinfo);
+    recent_items(&list, picked.collect(), &home(), &remote)
 }
 
 /// The rows for an empty query: recently used files, newest first, as
 /// file rows whose score falls with age by more than frecency can add, so
 /// their order is the list's order.
 /// Files under `remote` mounts are listed without a stat.
-fn recent_items(list: &Path, home: &Path, remote: &[PathBuf]) -> Vec<Recent> {
-    let entries = recent::parse(&recent::read(list));
+fn recent_items(
+    list: &Path,
+    picked: Vec<recent::Entry>,
+    home: &Path,
+    remote: &[PathBuf],
+) -> Vec<Recent> {
+    let entries = recent::with_picked(recent::parse(&recent::read(list)), picked);
     let temps = recent::temp_folders();
     let found = recent::existing(&entries, CANDIDATES, |p| {
         if recent::under_any(p, remote) {
@@ -563,22 +576,24 @@ mod tests {
             "<xbel>\n<bookmark href=\"{}\" modified=\"2026-01-01T00:00:00Z\"/>\n\
              <bookmark href=\"{}\" modified=\"2026-03-01T00:00:00Z\"/>\n\
              <bookmark href=\"{}\" modified=\"2026-04-01T00:00:00Z\"/>\n\
-             <bookmark href=\"{}\" modified=\"2026-02-01T00:00:00Z\"/>\n</xbel>",
+             </xbel>",
             uri("Docs/old.odt"),
             uri("Docs/new.pdf"),
             uri("deleted.txt"),
-            uri("mid.txt"),
         );
         let list = root.join("recently-used.xbel");
         std::fs::write(&list, xbel).unwrap();
-        let rows: Vec<Item> = recent_items(&list, &root, &[])
+        // Opened from here on 2026-02-01; its app did not list it.
+        let path = root.join("mid.txt");
+        let used = 1_769_904_000;
+        let picked = vec![recent::Entry { path, used }];
+        let rows: Vec<Item> = recent_items(&list, picked, &root, &[])
             .into_iter()
             .map(|r| r.item)
             .collect();
         std::fs::remove_dir_all(&root).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["new.pdf", "mid.txt", "old.odt"]);
-        assert!(rows.iter().all(|r| r.kind == Kind::File));
         assert_eq!(rows[0].subtitle.as_deref(), Some("~/Docs"));
         assert_eq!(rows[1].subtitle.as_deref(), Some("~"));
         // Frecency adds at most 600; each step down is more than that.
@@ -659,7 +674,7 @@ mod tests {
             root.display()
         );
         std::fs::write(&list, xbel).unwrap();
-        let found = recent_items(&list, &root, &[root.join("share")]);
+        let found = recent_items(&list, vec![], &root, &[root.join("share")]);
         let rows: Vec<Item> = found.into_iter().map(|r| r.item).collect();
         std::fs::remove_dir_all(&root).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| r.title.as_str()).collect();

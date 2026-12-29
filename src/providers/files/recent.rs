@@ -102,6 +102,16 @@ pub fn read(path: &Path) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// `list` with the files opened from Sextant, whose apps may not have listed them.
+pub fn with_picked(list: Vec<Entry>, picked: Vec<Entry>) -> Vec<Entry> {
+    let mut newest: HashMap<PathBuf, i64> = HashMap::new();
+    for e in list.into_iter().chain(picked) {
+        let used = newest.entry(e.path).or_insert(e.used);
+        *used = e.used.max(*used);
+    }
+    newest_first(newest)
+}
+
 /// Every `file://` bookmark in `xml`, newest use first, equal times by path.
 /// A file listed twice appears once, with its newest time.
 pub fn parse(xml: &str) -> Vec<Entry> {
@@ -136,6 +146,10 @@ pub fn parse(xml: &str) -> Vec<Entry> {
         let slot = newest.entry(path).or_insert(used);
         *slot = (*slot).max(used);
     }
+    newest_first(newest)
+}
+
+fn newest_first(newest: HashMap<PathBuf, i64>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = newest
         .into_iter()
         .map(|(path, used)| Entry { path, used })
