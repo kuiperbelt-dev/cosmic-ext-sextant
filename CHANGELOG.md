@@ -4,6 +4,7 @@
 
 - Buttons and spacing follow the density set in COSMIC.
 - The launcher fits on short screens: it opens higher, and the list is shorter where it must be.
+- The preview pane's picture is as large as the keys and details leave room for.
 
 ## 0.9.0 (2026-12-29)
 

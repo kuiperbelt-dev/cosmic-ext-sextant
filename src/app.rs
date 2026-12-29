@@ -2184,6 +2184,7 @@ impl Sextant {
                 shown.map(|(i, _)| i),
                 shown.map(|(_, p)| p),
                 self.preview_label.as_deref(),
+                layout::pane_height(layout::area_height(list)),
             );
             body = body
                 .push(view::separator(pal))

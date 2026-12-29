@@ -853,6 +853,7 @@ pub fn pane<'a>(
     item: Option<&'a Item>,
     preview: Option<&'a Preview>,
     preview_key: Option<&'a str>,
+    height: u32,
 ) -> Element<'a, Message> {
     let content: Element<'a, Message> = match (item, preview) {
         // A hint in the answer's place has nothing to show large.
@@ -863,7 +864,7 @@ pub fn pane<'a>(
             let query = item.key.strip_prefix("answer:").unwrap_or_default();
             answer_pane(pal, item, preview, query)
         }
-        (Some(item), Some(preview)) => item_pane(pal, item, preview, preview_key),
+        (Some(item), Some(preview)) => item_pane(pal, item, preview, preview_key, height),
         _ => widget::Space::new().into(),
     };
     widget::container(content)
@@ -937,6 +938,7 @@ fn item_pane<'a>(
     item: &'a Item,
     preview: &'a Preview,
     preview_key: Option<&'a str>,
+    height: u32,
 ) -> Element<'a, Message> {
     let (title, description) = match layout::short_web(&item.title) {
         Some((name, quoted)) if matches!(item.kind, Kind::Web | Kind::Ask) => {
@@ -961,7 +963,7 @@ fn item_pane<'a>(
             ))
             .class(text_color(pal.text));
         return column
-            .push(pane_rest(pal, item, preview, preview_key))
+            .push(pane_rest(pal, item, preview, preview_key, true))
             .push(widget::Space::new().height(layout::pane_block_gap()))
             .push(
                 widget::container(text)
@@ -974,9 +976,38 @@ fn item_pane<'a>(
             .into();
     }
     let has_picture = preview.picture_source.is_some() || preview.thumbnail.is_some();
+    // Thumbnails exist only with the previewer, which is when the preview key is set.
+    // Then a file without one has its icon in a larger square.
+    let boxed = preview_key.is_some() && crate::providers::paths::is_file_row(item);
+    let side = if boxed {
+        layout::PANE_ICON_BOX
+    } else {
+        layout::PANE_ICON_SIZE
+    };
+    let (wanted, least) = if has_picture {
+        (layout::PANE_PICTURE_H, layout::PANE_PICTURE_LEAST)
+    } else if item.kind != Kind::Clip {
+        (u32::from(side), u32::from(side))
+    } else {
+        (0, 0)
+    };
+    // A picture's facts share one line, but for a copied image's.
+    let one_row = item.kind != Kind::Clip && has_picture;
+    let facts_rows = if one_row {
+        u32::from(!preview.facts.is_empty())
+    } else {
+        preview.facts.len() as u32
+    };
+    let text = layout::PaneText {
+        about: u32::from(description.is_some()) + u32::from(item.kind == Kind::Ask),
+        body: preview.body.len() as u32,
+        keys: layout::pane_actions(item, preview.enter, preview_key).len() as u32,
+        facts: facts_rows,
+    };
+    let (picture_h, show_facts) = layout::pane_fit(height, wanted, least, text);
     if has_picture {
         column = column
-            .push(picture_box(item, preview))
+            .push(picture_box(item, preview, picture_h))
             .push(widget::Space::new().height(layout::pane_icon_gap()));
     } else if item.kind != Kind::Clip {
         let size = layout::PANE_ICON_SIZE;
@@ -984,10 +1015,6 @@ fn item_pane<'a>(
             Some(h) => widget::icon(h.clone()).size(size).into(),
             None => widget::Space::new().width(size).height(size).into(),
         };
-        // Thumbnails exist only with the previewer, which is when the preview key is set.
-        // Then a file without one has its icon in a larger square.
-        let boxed = preview_key.is_some() && crate::providers::paths::is_file_row(item);
-        let side = if boxed { layout::PANE_ICON_BOX } else { size };
         column = column
             .push(
                 widget::container(icon)
@@ -1009,28 +1036,32 @@ fn item_pane<'a>(
         ));
     }
     column
-        .push(pane_rest(pal, item, preview, preview_key))
+        .push(pane_rest(pal, item, preview, preview_key, show_facts))
         .into()
 }
 
-/// The place of a file's thumbnail or a copied image. It has one size with and without its
-/// picture, so the picture arriving moves nothing. A file's icon stands in for it meanwhile.
-fn picture_box<'a>(item: &'a Item, preview: &'a Preview) -> Element<'a, Message> {
+/// The place of a file's thumbnail or a copied image, `height` high. It has one size with and
+/// without its picture, so the picture arriving moves nothing. A file's icon stands in for it
+/// meanwhile.
+fn picture_box<'a>(item: &'a Item, preview: &'a Preview, height: u32) -> Element<'a, Message> {
     let size = layout::PANE_ICON_SIZE;
     let icon = preview.icon.as_ref().or(item.icon.as_ref());
     let content: Element<'a, Message> = match (&preview.thumbnail, icon) {
-        (Some(p), _) => widget::image(p.handle.clone())
-            .width(Length::Fixed(p.size.0 as f32))
-            .height(Length::Fixed(p.size.1 as f32))
-            .content_fit(cosmic::iced::ContentFit::Fill)
-            .into(),
+        (Some(p), _) => {
+            let scale = (height as f32 / p.size.1 as f32).min(1.0);
+            widget::image(p.handle.clone())
+                .width(Length::Fixed((p.size.0 as f32 * scale).round()))
+                .height(Length::Fixed((p.size.1 as f32 * scale).round()))
+                .content_fit(cosmic::iced::ContentFit::Fill)
+                .into()
+        }
         (None, Some(h)) if item.kind != Kind::Clip => widget::icon(h.clone()).size(size).into(),
         (None, _) => widget::Space::new().into(),
     };
-    let (box_w, box_h) = layout::pane_picture_size();
+    let (box_w, _) = layout::pane_picture_size();
     widget::container(content)
         .width(Length::Fixed(box_w as f32))
-        .height(Length::Fixed(box_h as f32))
+        .height(Length::Fixed(height as f32))
         .align_y(cosmic::iced::alignment::Vertical::Center)
         .into()
 }
@@ -1050,7 +1081,7 @@ fn answer_pane<'a>(
             layout::answer_size(item.title.chars().count()),
         ))
         .push(pane_text(answer_note(item, query), pal.muted))
-        .push(pane_rest(pal, item, preview, None))
+        .push(pane_rest(pal, item, preview, None, true))
         .into()
 }
 
@@ -1060,6 +1091,7 @@ fn pane_rest<'a>(
     item: &'a Item,
     preview: &'a Preview,
     preview_key: Option<&str>,
+    show_facts: bool,
 ) -> Element<'a, Message> {
     let mut column = widget::Column::new().spacing(layout::pane_line_gap());
     let block_gap =
@@ -1096,6 +1128,9 @@ fn pane_rest<'a>(
         ));
     }
     column = column.push(keys);
+    if !show_facts {
+        return column.into();
+    }
     // Beside a file's picture there is room for one line of facts.
     let one_row = item.kind != Kind::Clip
         && (preview.picture_source.is_some() || preview.thumbnail.is_some());

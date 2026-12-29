@@ -22,23 +22,9 @@ pub const CAPTION_LINE: u32 = 17;
 /// Line heights of the pane's title and its lines of text.
 const PANE_TITLE_LINE: u32 = 25;
 const PANE_LINE: u32 = 17;
-/// The most keys a pane lists: a file's.
-const PANE_MOST_KEYS: u32 = 4;
-
 /// The height of anything clicked that is drawn here: a chip, Undo, a key in the pane.
 pub fn chip_height() -> u32 {
     u32::from(space().space_l)
-}
-
-/// The height of the pane with the most in it: a file's picture, title, one line about it,
-/// its keys and a line of facts.
-fn tallest_pane() -> u32 {
-    let gaps = u32::from(pane_pad_top())
-        + u32::from(pane_icon_gap())
-        + 2 * u32::from(pane_block_gap())
-        + u32::from(pane_line_gap())
-        + u32::from(pane_pad_bottom());
-    gaps + PANE_PICTURE_H + PANE_TITLE_LINE + 2 * PANE_LINE + PANE_MOST_KEYS * chip_height()
 }
 
 /// Logical pixels. Every drawn row has a height known from the theme's spacing, so the
@@ -72,8 +58,8 @@ pub fn row_height() -> u32 {
 pub fn header_height() -> u32 {
     u32::from(space().space_m + space().space_xxxs)
 }
-/// The list area is never shorter than this while the pane is shown, so the
-/// pane's content fits beside a short list: a file's picture, four keys and facts.
+/// The list area is never shorter than this while the pane is shown, so a short
+/// list leaves the pane its room.
 pub fn pane_min_height() -> u32 {
     list_max()
 }
@@ -102,7 +88,7 @@ pub fn adopt_screen() {
 
 /// The list's height on a screen with room for all of it.
 fn list_wanted() -> u32 {
-    (9 * row_height() + 2).max(tallest_pane())
+    9 * row_height() + 2
 }
 
 /// How much the panel is over what the screen holds.
@@ -127,10 +113,6 @@ pub fn panel_top() -> u32 {
     PANEL_TOP.min(ROOM.load(Ordering::Relaxed).saturating_sub(below))
 }
 
-/// The pane's picture box is this much lower where the list is cut, so the keys under it stay.
-fn pane_picture_height() -> u32 {
-    PANE_PICTURE_H.saturating_sub(short_by())
-}
 /// The AI answer takes the panel's full height.
 pub fn ai_list_height() -> u32 {
     list_max()
@@ -193,9 +175,43 @@ pub fn pane_pad_bottom() -> u16 {
 pub const PANE_ICON_SIZE: u16 = 64;
 /// The square the icon of a file without a thumbnail sits in.
 pub const PANE_ICON_BOX: u16 = 96;
-/// The height of the box a file's thumbnail or a copied image is scaled into in the pane; it
-/// leaves room for the keys and facts.
+/// The height of the box a file's thumbnail or a copied image is scaled into in the pane, where
+/// the keys and facts leave that much.
 pub const PANE_PICTURE_H: u32 = 170;
+/// The box is never lower than this; the facts give way first.
+pub const PANE_PICTURE_LEAST: u32 = 80;
+
+/// The preview pane's height beside a list of `list` pixels.
+pub fn pane_height(list: u32) -> u32 {
+    list_pad_top() + area_height(list) + list_pad_bottom() - 2 * PANEL_BORDER
+}
+
+/// What a row's pane has under its picture or icon.
+#[derive(Debug, Clone, Copy)]
+pub struct PaneText {
+    /// The line about the row, and the one about sending a question.
+    pub about: u32,
+    pub body: u32,
+    pub keys: u32,
+    pub facts: u32,
+}
+
+/// Room in a pane `height` high for a picture that wants `wanted` and may shrink to `least`,
+/// over `text`: the picture's height, and whether the facts are shown. The keys always are.
+pub fn pane_fit(height: u32, wanted: u32, least: u32, text: PaneText) -> (u32, bool) {
+    let block = u32::from(pane_block_gap());
+    let line = PANE_LINE + u32::from(pane_line_gap());
+    let lines = |count: u32, each: u32| if count == 0 { 0 } else { block + count * each };
+    let fixed = u32::from(pane_pad_top() + pane_icon_gap() + pane_pad_bottom())
+        + PANE_TITLE_LINE
+        + text.about * PANE_LINE
+        + lines(text.body, line)
+        + lines(text.keys, chip_height());
+    let facts = lines(text.facts, line);
+    let shown = facts > 0 && height >= fixed + facts + least;
+    let left = height.saturating_sub(fixed + if shown { facts } else { 0 });
+    (left.clamp(least, wanted.max(least)), shown)
+}
 /// A file's thumbnail with a side this long fills the picture box. A smaller one is all there
 /// is of a small picture, which is drawn as it is.
 pub const PICTURE_FILLS: u32 = 256;
@@ -509,11 +525,11 @@ pub fn pane_width(inner: u32) -> u32 {
 }
 
 /// The box a file's thumbnail or a copied image is scaled into in the pane: the pane's content
-/// width, and [`PANE_PICTURE_H`] high on a screen with room for it.
+/// width and [`PANE_PICTURE_H`].
 pub fn pane_picture_size() -> (u32, u32) {
     (
         pane_width(inner_width()) - 2 * u32::from(pane_pad_x()),
-        pane_picture_height(),
+        PANE_PICTURE_H,
     )
 }
 
