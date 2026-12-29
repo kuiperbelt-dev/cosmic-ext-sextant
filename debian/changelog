@@ -1,3 +1,12 @@
+cosmic-ext-sextant (0.9.0) unstable; urgency=medium
+
+  * Type a path and Sextant lists what is in that folder, narrowed as
+    you type. Tab fills in the selected name.
+  * Recent files include what you opened from Sextant, also when the app
+    does not add it to the desktop's list.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Tue, 29 Dec 2026 14:00:00 -0500
+
 cosmic-ext-sextant (0.8.1) unstable; urgency=medium
 
   * In a wide settings window, About opens beside the settings.

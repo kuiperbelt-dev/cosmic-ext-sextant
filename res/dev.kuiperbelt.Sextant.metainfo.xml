@@ -74,6 +74,14 @@
   </provides>
 
   <releases>
+    <release version="0.9.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Type a path and Sextant lists what is in that folder, narrowed as you type. Tab fills in the selected name</li>
+          <li>Recent files include what you opened from Sextant, also when the app does not add it to the desktop's list</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-12-27">
       <description>
         <p>Web searches and the settings window.</p>
