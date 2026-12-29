@@ -4,12 +4,43 @@
 //! The view draws exactly these sizes, so the compositor can be told the panel's
 //! height before the panel is drawn.
 
+use cosmic::cosmic_theme::Spacing;
 use sextant_answers::connector;
 
 use crate::providers::{Item, Kind};
 
-/// Logical pixels. Every drawn row has a fixed height so the panel's height
-/// is known from the rows alone.
+/// The theme's spacing, read each time so that a change of density takes effect.
+fn space() -> Spacing {
+    cosmic::theme::spacing()
+}
+
+/// Line heights of libcosmic's body and caption text.
+pub const BODY_LINE: u32 = 21;
+pub const CAPTION_LINE: u32 = 17;
+/// Line heights of the pane's title and its lines of text.
+const PANE_TITLE_LINE: u32 = 25;
+const PANE_LINE: u32 = 17;
+/// The most keys a pane lists: a file's.
+const PANE_MOST_KEYS: u32 = 4;
+
+/// The height of anything clicked that is drawn here: a chip, Undo, a key in the pane.
+pub fn chip_height() -> u32 {
+    u32::from(space().space_l)
+}
+
+/// The height of the pane with the most in it: a file's picture, title, one line about it,
+/// its keys and a line of facts.
+fn tallest_pane() -> u32 {
+    let gaps = u32::from(pane_pad_top())
+        + u32::from(pane_icon_gap())
+        + 2 * u32::from(pane_block_gap())
+        + u32::from(pane_line_gap())
+        + u32::from(pane_pad_bottom());
+    gaps + PANE_PICTURE_H + PANE_TITLE_LINE + 2 * PANE_LINE + PANE_MOST_KEYS * chip_height()
+}
+
+/// Logical pixels. Every drawn row has a height known from the theme's spacing, so the
+/// panel's height is known from the rows alone.
 pub const PANEL_WIDTH: u32 = 900;
 /// The hairline around the panel.
 pub const PANEL_BORDER: u32 = 1;
@@ -19,49 +50,98 @@ pub const LIST_SHARE_PCT: u32 = 56;
 pub const DIVIDER_WIDTH: u32 = 1;
 /// Transparent border around the panel; the drop shadow is drawn into it.
 pub const SHADOW_PAD: u32 = 40;
-pub const FIELD_HEIGHT: u32 = 60;
-pub const CHIPS_HEIGHT: u32 = 40;
+pub fn field_height() -> u32 {
+    u32::from(space().space_xl + space().space_xs)
+}
+pub fn chips_height() -> u32 {
+    chip_height() + u32::from(space().space_xxs)
+}
 pub const SEPARATOR_HEIGHT: u32 = 1;
 /// Space above and below the list, inside the panel.
-pub const LIST_PAD_TOP: u32 = 6;
-pub const LIST_PAD_BOTTOM: u32 = 8;
-pub const ROW_HEIGHT: u32 = 46;
-pub const HEADER_HEIGHT: u32 = 28;
+pub fn list_pad_top() -> u32 {
+    u32::from(space().space_xxs)
+}
+pub fn list_pad_bottom() -> u32 {
+    u32::from(space().space_xxs)
+}
+pub fn row_height() -> u32 {
+    BODY_LINE + CAPTION_LINE + u32::from(space().space_xxs)
+}
+pub fn header_height() -> u32 {
+    u32::from(space().space_m + space().space_xxxs)
+}
 /// The list area is never shorter than this while the pane is shown, so the
 /// pane's content fits beside a short list: a file's picture, four keys and facts.
-pub const PANE_MIN_HEIGHT: u32 = LIST_MAX;
+pub fn pane_min_height() -> u32 {
+    list_max()
+}
 /// The launcher panel's corner radius, its own at every corner style.
 pub const PANEL_RADIUS: f32 = 14.0;
 /// Larger than any chip is tall: fully rounded ends.
 pub const PILL_RADIUS: f32 = 100.0;
 /// The list never grows past this; it scrolls instead.
-pub const LIST_MAX: u32 = 416;
+pub fn list_max() -> u32 {
+    (9 * row_height() + 2).max(tallest_pane())
+}
 /// The AI answer takes the panel's full height.
-pub const AI_LIST_HEIGHT: u32 = LIST_MAX;
+pub fn ai_list_height() -> u32 {
+    list_max()
+}
 /// Horizontal padding of the search field's row.
-pub const FIELD_PAD_X: u16 = 18;
+pub fn field_pad_x() -> u16 {
+    space().space_s
+}
 /// Padding left and right of the text inside the search input.
-pub const INPUT_PAD_X: u16 = 8;
+pub fn input_pad_x() -> u16 {
+    space().space_xxs
+}
 pub const SEARCH_GLYPH_SIZE: u16 = 18;
-pub const SEARCH_GLYPH_PAD: u16 = 8;
+pub fn search_glyph_pad() -> u16 {
+    space().space_xxs
+}
 /// Gap between mode chips, and between a chip's label and its key.
-pub const CHIP_GAP: u16 = 6;
-pub const CHIP_INNER_GAP: u16 = 4;
-pub const CHIP_PAD_Y: u16 = 3;
-pub const CHIP_PAD_X: u16 = 10;
-pub const CHIPS_PAD_X: u16 = 16;
+pub fn chip_gap() -> u16 {
+    space().space_xxs
+}
+pub fn chip_inner_gap() -> u16 {
+    space().space_xxxs
+}
+pub fn chip_pad_x() -> u16 {
+    space().space_xs
+}
+pub fn chips_pad_x() -> u16 {
+    space().space_s
+}
 /// Space left and right of the list, inside the panel.
-pub const LIST_PAD_X: u16 = 8;
-pub const HEADER_PAD_X: u16 = 12;
-pub const HEADER_PAD_BOTTOM: u16 = 4;
+pub fn list_pad_x() -> u16 {
+    space().space_xxs
+}
+pub fn header_pad_x() -> u16 {
+    space().space_xs
+}
+pub fn header_pad_bottom() -> u16 {
+    space().space_xxxs
+}
 /// Gap between a row's icon and its text.
-pub const ROW_GAP: u16 = 12;
-pub const ROW_PAD_LEFT: u16 = 9;
-pub const ROW_PAD_RIGHT: u16 = 12;
+pub fn row_gap() -> u16 {
+    space().space_xs
+}
+pub fn row_pad_left() -> u16 {
+    space().space_xxs
+}
+pub fn row_pad_right() -> u16 {
+    space().space_xs
+}
 /// The preview pane's padding and the gaps between its blocks.
-pub const PANE_PAD_TOP: u16 = 22;
-pub const PANE_PAD_X: u16 = 20;
-pub const PANE_PAD_BOTTOM: u16 = 16;
+pub fn pane_pad_top() -> u16 {
+    space().space_m
+}
+pub fn pane_pad_x() -> u16 {
+    space().space_s + space().space_xxxs
+}
+pub fn pane_pad_bottom() -> u16 {
+    space().space_s
+}
 pub const PANE_ICON_SIZE: u16 = 64;
 /// The square the icon of a file without a thumbnail sits in.
 pub const PANE_ICON_BOX: u16 = 96;
@@ -74,20 +154,30 @@ pub const PICTURE_FILLS: u32 = 256;
 pub const PANE_TITLE_SIZE: f32 = 19.0;
 pub const PANE_TEXT_SIZE: f32 = 13.0;
 /// Space after the icon, and between the title block, actions and facts.
-pub const PANE_ICON_GAP: u16 = 14;
-pub const PANE_BLOCK_GAP: u16 = 18;
-pub const PANE_LINE_GAP: u16 = 6;
+pub fn pane_icon_gap() -> u16 {
+    space().space_xs
+}
+pub fn pane_block_gap() -> u16 {
+    space().space_s
+}
+pub fn pane_line_gap() -> u16 {
+    space().space_xxxs
+}
 /// Width of a fact's label column in the pane.
 pub const FACT_LABEL_WIDTH: f32 = 72.0;
 /// Space between an answer's lead, value and note.
-pub const ANSWER_LINE_GAP: u16 = 2;
+pub fn answer_line_gap() -> u16 {
+    space().space_xxxs
+}
 /// Lines of body text (a clipboard entry, related conversions) shown at most.
 pub const PANE_BODY_LINES: usize = 5;
 /// Whole lines of a copied text that fit under its keys and facts, and their height.
 pub const PANE_TEXT_LINES: u16 = 12;
 pub const PANE_TEXT_LINE: u16 = 18;
 /// Horizontal padding of the AI answer panel.
-pub const AI_PAD_X: u16 = 16;
+pub fn ai_pad_x() -> u16 {
+    space().space_s
+}
 /// The answer value's size in the pane, and the smallest it shrinks to.
 pub const ANSWER_SIZE: f32 = 30.0;
 pub const ANSWER_SIZE_MIN: f32 = 14.0;
@@ -279,14 +369,14 @@ pub fn rows_only(items: &[Item]) -> Vec<Entry> {
 
 pub fn entry_height(entry: Entry) -> u32 {
     match entry {
-        Entry::Header(_) => HEADER_HEIGHT,
-        Entry::Row(_) => ROW_HEIGHT,
+        Entry::Header(_) => header_height(),
+        Entry::Row(_) => row_height(),
     }
 }
 
-/// Height of the list area: all the lines, up to [`LIST_MAX`].
+/// Height of the list area: all the lines, up to [`list_max`].
 pub fn list_height(heights: &[u32]) -> u32 {
-    heights.iter().sum::<u32>().min(LIST_MAX)
+    heights.iter().sum::<u32>().min(list_max())
 }
 
 /// How many rows (not headers) are drawn whole from line `top` within `avail`
@@ -340,17 +430,17 @@ pub fn area_height(list: u32) -> u32 {
     if list == 0 {
         0
     } else {
-        list.max(PANE_MIN_HEIGHT)
+        list.max(pane_min_height())
     }
 }
 
 /// The panel's height for a list of `list` pixels (0 for no rows).
 pub fn panel_height(list: u32) -> u32 {
-    let chrome = FIELD_HEIGHT + CHIPS_HEIGHT;
+    let chrome = field_height() + chips_height();
     if list == 0 {
         chrome
     } else {
-        chrome + SEPARATOR_HEIGHT + LIST_PAD_TOP + area_height(list) + LIST_PAD_BOTTOM
+        chrome + SEPARATOR_HEIGHT + list_pad_top() + area_height(list) + list_pad_bottom()
     }
 }
 
@@ -374,7 +464,7 @@ pub fn pane_width(inner: u32) -> u32 {
 /// width and [`PANE_PICTURE_H`].
 pub fn pane_picture_size() -> (u32, u32) {
     (
-        pane_width(inner_width()) - 2 * u32::from(PANE_PAD_X),
+        pane_width(inner_width()) - 2 * u32::from(pane_pad_x()),
         PANE_PICTURE_H,
     )
 }
@@ -611,7 +701,7 @@ fn spans(start: u32, end: u32, step: u32) -> impl Iterator<Item = (u32, u32)> {
 
 /// The layer surface's height, whatever is listed: the tallest panel and its shadow border.
 pub fn surface_height() -> u32 {
-    panel_height(LIST_MAX) + 2 * SHADOW_PAD
+    panel_height(list_max()) + 2 * SHADOW_PAD
 }
 
 /// The first line to draw so that lines `first..=last` are fully inside

@@ -392,7 +392,7 @@ impl Settings {
             return item
                 .control(
                     widget::row::with_capacity(2)
-                        .spacing(8)
+                        .spacing(cosmic::theme::spacing().space_xxs)
                         .align_y(cosmic::iced::Alignment::Center)
                         .push(field)
                         .push(save),
@@ -413,7 +413,7 @@ impl Settings {
         };
         item.control(
             widget::row::with_capacity(2)
-                .spacing(12)
+                .spacing(cosmic::theme::spacing().space_xs)
                 .align_y(cosmic::iced::Alignment::Center)
                 .push(widget::text::body(says))
                 .push(button),
@@ -949,7 +949,12 @@ impl Application for Settings {
         .max_width(PAGE_WIDTH);
         let page = sensor(
             widget::container(page)
-                .padding([0, 16, 16, 16])
+                .padding([
+                    0,
+                    cosmic::theme::spacing().space_s,
+                    cosmic::theme::spacing().space_s,
+                    cosmic::theme::spacing().space_s,
+                ])
                 .center_x(Length::Fill),
         )
         .on_show(|_| Message::PageShown);

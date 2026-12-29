@@ -1,5 +1,9 @@
 # Sextant changelog
 
+## 0.9.1 (not released yet)
+
+- Buttons and spacing follow the density set in COSMIC.
+
 ## 0.9.0 (2026-12-29)
 
 - Type a path and Sextant lists what is in that folder, narrowed as you type. Tab fills in the selected name.
