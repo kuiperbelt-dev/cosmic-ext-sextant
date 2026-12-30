@@ -198,8 +198,9 @@ impl Engine {
                 Kind::File => 3,
                 Kind::Quit | Kind::ForceQuit => 4,
                 Kind::Clip => 5,
-                Kind::Ask => 7,
-                Kind::Web => 8,
+                Kind::FromApp(_) => 7,
+                Kind::Ask => 8,
+                Kind::Web => 9,
                 _ => 1,
             };
             if by_typo(i) { (6, kind) } else { (kind, 0) }
@@ -264,6 +265,7 @@ impl Engine {
                 | Kind::ForceQuit
                 | Kind::Example
                 | Kind::Search
+                | Kind::FromApp(_)
         );
         if outcome != Outcome::Nothing && remembered {
             self.frecency.record(&item.key, now);
@@ -338,6 +340,7 @@ fn by_typo(item: &Item) -> bool {
                 | Kind::Command
                 | Kind::Quit
                 | Kind::ForceQuit
+                | Kind::FromApp(_)
         )
 }
 

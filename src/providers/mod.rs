@@ -5,6 +5,7 @@
 
 pub mod actions;
 pub mod answers;
+pub mod app_search;
 pub mod apps;
 pub mod commands;
 pub mod examples;
@@ -31,6 +32,7 @@ pub enum ProviderId {
     Calendar,
     Commands,
     Programs,
+    AppSearch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,8 @@ pub enum Kind {
     Example,
     /// An earlier search, offered again.
     Search,
+    /// Another app's result, listed under its name.
+    FromApp(&'static str),
 }
 
 /// A row that is never chosen for the user: Enter acts on it once they move to it.
@@ -112,6 +116,11 @@ pub enum Outcome {
     EmptyTrash,
     /// Points Super at Sextant (true) or back; the app does it, with Undo.
     SuperKey(bool),
+    /// Opens another app's search result.
+    InApp {
+        app: String,
+        id: String,
+    },
     /// The provider already did it (raised a window, say).
     Done,
     Nothing,

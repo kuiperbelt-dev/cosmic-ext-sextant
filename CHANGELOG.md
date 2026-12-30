@@ -2,6 +2,7 @@
 
 ## 0.9.1 (not released yet)
 
+- Shows matches from apps that answer searches, under each app's name: from three letters, a moment after you stop typing. Our own apps are on; switch others on in Settings.
 - Buttons and spacing follow the density set in COSMIC.
 - The launcher fits on short screens: it opens higher, and the list is shorter where it must be.
 - The preview pane's picture is as large as the keys and details leave room for.

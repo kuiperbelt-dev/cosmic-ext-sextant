@@ -32,6 +32,7 @@ use crate::thumb_image::{PanePicture, Thumb};
 use crate::thumbnails::{ThumbSize, Want};
 use crate::view;
 
+mod app_search;
 mod start_page;
 
 pub const APP_ID: &str = "dev.kuiperbelt.Sextant";
@@ -85,6 +86,16 @@ pub enum Message {
     LateResults(u64, Option<Vec<Item>>),
     /// The offered force quit's time or its processes ran out.
     OfferGone,
+    /// The apps that answer searches.
+    SearchableApps(Vec<crate::providers::app_search::Searchable>),
+    /// Typing has rested: ask apps about search number `.0`.
+    AskApps(u64),
+    /// One app's results for search number `.0`.
+    AppAnswered(
+        u64,
+        std::sync::Arc<crate::providers::app_search::Searchable>,
+        Vec<crate::providers::app_search::Found>,
+    ),
     /// The file provider's answer, possibly empty, which replaces its earlier rows.
     LateFiles(u64, Option<Vec<Item>>),
     /// Ctrl-D on a clipboard row: forget it. (The field consumes Delete and
@@ -233,6 +244,8 @@ pub struct Sextant {
     commands: commands::Store,
     /// Reads the running programs for "quit" and "kill".
     programs: programs::Reader,
+    /// Other apps that answer searches.
+    app_search: app_search::AppSearch,
     clip: crate::clipboard::Controls,
     /// Re-reads contacts and calendars when they are stale.
     accounts: crate::accounts::Handle,
@@ -338,7 +351,7 @@ impl Sextant {
         cosmic_ext_log::debug!("show", "show, sent at {sent_us}");
         let reload_apps = if crate::providers::apps::changed_since(self.apps_read_at) {
             self.apps_read_at = std::time::SystemTime::now();
-            load_apps()
+            Task::batch([load_apps(), app_search::load()])
         } else {
             Task::none()
         };
@@ -507,7 +520,8 @@ impl Sextant {
             });
         let files = self.file_rows(n);
         let running = self.program_rows();
-        Task::batch(answer.into_iter().chain(files).chain(running))
+        let apps = self.apps_later(n);
+        Task::batch(answer.into_iter().chain(files).chain(running).chain(apps))
     }
 
     /// Has the next frame painted as a whole if the listed rows are others than `before`
@@ -911,6 +925,7 @@ impl Application for Sextant {
                 Box::new(accounts.calendar),
                 Box::new(Commands::new(commands.clone())),
                 Box::new(running),
+                Box::new(crate::providers::app_search::Rows),
             ],
             Frecency::load(Frecency::default_path()),
         );
@@ -939,6 +954,7 @@ impl Application for Sextant {
             slow_answers,
             commands,
             programs,
+            app_search: Default::default(),
             clip,
             accounts: accounts_refresh,
             found,
@@ -990,7 +1006,10 @@ impl Application for Sextant {
         // a moment: they arrive after the first frame.
         let probe =
             cosmic::task::future(async { Message::AiFound(crate::ai::Found::probe().await) });
-        (app, Task::batch([anchor_surface(anchor), load_apps, probe]))
+        (
+            app,
+            Task::batch([anchor_surface(anchor), load_apps, app_search::load(), probe]),
+        )
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -1514,6 +1533,10 @@ impl Sextant {
                     _ => {}
                 }
                 match outcome {
+                    Outcome::InApp { app, id } => {
+                        self.history.push(&self.query);
+                        self.open_in_app(&app, id)
+                    }
                     Outcome::Command(command) => {
                         self.record_command(&command);
                         self.open(Outcome::Command(command))
@@ -1566,6 +1589,15 @@ impl Sextant {
                 Task::none()
             }
             Message::LateFiles(..) | Message::LateResults(..) => Task::none(),
+            Message::SearchableApps(apps) => {
+                self.app_search.apps = apps.into_iter().map(std::sync::Arc::new).collect();
+                Task::none()
+            }
+            Message::AskApps(n) => self.ask_apps(n),
+            Message::AppAnswered(n, app, found) => {
+                self.app_answered(n, &app, found);
+                Task::none()
+            }
             Message::PreviewKey(key, took) => {
                 if self.trace {
                     cosmic_ext_log::debug!("timing", "preview key read in {} µs", took.as_micros());
@@ -2551,6 +2583,7 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
         | Outcome::EmptyTrash
         | Outcome::ClearClipboard
         | Outcome::SuperKey(_)
+        | Outcome::InApp { .. }
         | Outcome::Done
         | Outcome::Nothing => Task::none(),
     }

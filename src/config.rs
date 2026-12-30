@@ -89,6 +89,10 @@ pub struct Config {
     pub suggestions: bool,
     /// Temporary and build files are left out of the recent files.
     pub hide_clutter: bool,
+    /// Apps switched on and off for searches, by desktop ID; see
+    /// [`crate::providers::app_search::Searchable::on`] for the rest.
+    pub apps_on: Vec<String>,
+    pub apps_off: Vec<String>,
 }
 
 impl Default for Config {
@@ -108,6 +112,8 @@ impl Default for Config {
             providers_off: Vec::new(),
             suggestions: true,
             hide_clutter: true,
+            apps_on: Vec::new(),
+            apps_off: Vec::new(),
         }
     }
 }
@@ -310,7 +316,11 @@ pub fn provider_name(id: ProviderId) -> Option<&'static str> {
         ProviderId::Web => "Web",
         ProviderId::Clipboard => "Clipboard",
         ProviderId::Ai => "Ai",
-        ProviderId::Apps | ProviderId::Paths | ProviderId::Commands | ProviderId::Programs => {
+        ProviderId::Apps
+        | ProviderId::Paths
+        | ProviderId::Commands
+        | ProviderId::Programs
+        | ProviderId::AppSearch => {
             return None;
         }
     })
@@ -480,6 +490,8 @@ mod tests {
             providers_off: vec!["Files".into()],
             suggestions: false,
             hide_clutter: false,
+            apps_on: vec!["a".into()],
+            apps_off: Vec::new(),
         };
         c.write_entry(&handle).unwrap();
         let back = Config::get_entry(&handle).unwrap();

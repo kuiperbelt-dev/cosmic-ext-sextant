@@ -20,6 +20,7 @@ use crate::ai::{Backend, Found, ollama};
 use crate::config::{AiTool, Config, TOGGLEABLE};
 use crate::ipc::{self, Command};
 use crate::providers::ProviderId;
+use crate::providers::app_search::{self, Searchable};
 use crate::superkey;
 
 const TITLE: &str = "Sextant Settings";
@@ -56,7 +57,7 @@ const KEEP_DAYS: [u32; 5] = [1, 7, 30, 90, 0];
 #[derive(Debug, Clone)]
 pub enum Message {
     /// The saved settings changed, here or elsewhere.
-    Saved(Config),
+    Saved(Box<Config>),
     Tool(usize),
     Model(String),
     /// A choice in the list of Ollama's models.
@@ -95,6 +96,10 @@ pub enum Message {
     DeleteCopies(widget::ToastId),
     CloseToast(widget::ToastId),
     Provider(ProviderId, bool),
+    /// The apps that answer searches.
+    SearchableApps(Vec<Searchable>),
+    /// Whether the app with this desktop ID is asked.
+    SearchApp(String, bool),
     SuperKey(bool),
     ToggleAbout,
     /// How far the page is scrolled.
@@ -133,6 +138,7 @@ pub struct Settings {
     /// The key just removed, and its host, while Undo can put it back.
     removed_key: Option<(String, Key)>,
     toasts: widget::Toasts<Message>,
+    searchable: Vec<Searchable>,
     super_state: superkey::State,
     super_error: Option<String>,
     about: About,
@@ -538,6 +544,7 @@ impl Application for Settings {
             key_stored: None,
             removed_key: None,
             toasts: widget::Toasts::new(Message::CloseToast),
+            searchable: Vec::new(),
             super_state: superkey::state(&superkey::config_home()),
             super_error: None,
             about: about(),
@@ -551,7 +558,11 @@ impl Application for Settings {
         };
         let probe = cosmic::task::future(async { Message::Found(Found::probe().await) });
         let key = app.look_for_new_host();
-        (app, Task::batch([title, probe, key]))
+        let apps = cosmic::task::future(async {
+            let apps = tokio::task::spawn_blocking(app_search::installed).await;
+            Message::SearchableApps(apps.unwrap_or_default())
+        });
+        (app, Task::batch([title, probe, key, apps]))
     }
 
     fn on_window_resize(&mut self, id: window::Id, width: f32, _: f32) {
@@ -583,13 +594,13 @@ impl Application for Settings {
     fn subscription(&self) -> Subscription<Message> {
         self.core()
             .watch_config::<Config>(crate::config::ID)
-            .map(|u| Message::Saved(u.config))
+            .map(|u| Message::Saved(Box::new(u.config)))
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Saved(config) => {
-                self.config = config;
+                self.config = *config;
                 self.refresh_labels();
                 return self.look_for_new_host();
             }
@@ -762,6 +773,20 @@ impl Application for Settings {
                 off.set_provider(id, on);
                 let list = off.providers_off;
                 self.save(|c, h| c.set_providers_off(h, list));
+            }
+            Message::SearchableApps(apps) => self.searchable = apps,
+            Message::SearchApp(id, on) => {
+                let without = |list: &[String]| {
+                    list.iter()
+                        .filter(|a| **a != id)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                let mut apps_on = without(&self.config.apps_on);
+                let mut apps_off = without(&self.config.apps_off);
+                if on { &mut apps_on } else { &mut apps_off }.push(id.clone());
+                self.save(|c, h| c.set_apps_on(h, apps_on));
+                self.save(|c, h| c.set_apps_off(h, apps_off));
             }
             Message::SuperKey(take) => {
                 let (config, state) = (superkey::config_home(), superkey::state_home());
@@ -939,6 +964,18 @@ impl Application for Settings {
             );
         }
 
+        let mut in_apps = settings::section()
+            .title(app_search::text::SETTINGS_TITLE)
+            .add(widget::text::caption(app_search::text::SETTINGS_NOTE));
+        for app in &self.searchable {
+            let on = app.on(&self.config.apps_on, &self.config.apps_off);
+            let id = app.id.clone();
+            in_apps = in_apps.add(
+                settings::item::builder(app.name)
+                    .toggler(on, move |on| Message::SearchApp(id.clone(), on)),
+            );
+        }
+
         let ours = self.super_state == superkey::State::Ours;
         let unreadable = self.super_state == superkey::State::Unreadable;
         let mut row = settings::item::builder("Super key opens Sextant");
@@ -956,15 +993,18 @@ impl Application for Settings {
             ));
         }
 
-        let page = settings::view_column(vec![
+        let mut sections = vec![
             key.into(),
             ai.into(),
             clipboard.into(),
             start.into(),
             results.into(),
-            about_entry(),
-        ])
-        .max_width(PAGE_WIDTH);
+        ];
+        if !self.searchable.is_empty() {
+            sections.push(in_apps.into());
+        }
+        sections.push(about_entry());
+        let page = settings::view_column(sections).max_width(PAGE_WIDTH);
         let page = sensor(
             widget::container(page)
                 .padding([

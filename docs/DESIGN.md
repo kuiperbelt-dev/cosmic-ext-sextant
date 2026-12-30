@@ -400,6 +400,23 @@ The host renders their component tree as native UI. To run them:
 
 The License section explains why GPLv3 matters here.
 
+## Search in apps
+
+Apps answer searches over GNOME's contract, so Sextant has nothing of its own to adopt: an `.ini`
+in `gnome-shell/search-providers` and `org.gnome.Shell.SearchProvider2` on the session bus.
+
+- Asked from three letters, 150 ms after typing rests, all apps at once, in the unfiltered list
+  only. Each has 2 s for its answer, its start included; one that fails or is late is not asked for
+  30 s. Answers to an older query are dropped.
+- Rows are listed under the app's name, above the AI and web rows. They never take the selection or
+  move anything at or above it: with the web row selected they are listed below it.
+- Asking can start programs, so only `dev.kuiperbelt.*` apps are on by default (unless their file
+  says `DefaultDisabled`); Settings lists every app with a switch.
+- A result already listed by Sextant (a file at the same place, or a file, contact, event or window
+  of the same name) is left out.
+- The contract carries no activation token, so on Enter Sextant raises the app's open window itself
+  and then calls `ActivateResult`.
+
 ## AI
 
 Following the approach of the author's CAD Studio app:
@@ -453,6 +470,7 @@ without a restart. One page, five sections:
   the searches and picks Sextant remembers (Undo, sent as `forget` and `undo-forget`).
 - Results: a switch per provider (Windows, Files, Answers, Actions and COSMIC Settings
   pages, Web, Clipboard, Ask AI). Apps cannot be switched off.
+- Search in apps: a switch per app that answers searches; see Search in apps.
 - Super key: the same take and give-back as the actions; shows why when the shortcuts file
   is one Sextant won't edit.
 

@@ -262,6 +262,8 @@ pub enum Section {
     ForceQuit,
     Web,
     Examples,
+    /// An app's own results, under its name.
+    FromApp(&'static str),
 }
 
 impl Section {
@@ -279,6 +281,7 @@ impl Section {
             Section::ForceQuit => "Force quit",
             Section::Web => "Web",
             Section::Examples => "Examples",
+            Section::FromApp(name) => name,
         }
     }
 }
@@ -312,6 +315,7 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::Example => Some(Section::Examples),
         // Listed only before anything is typed, where the list has no headers.
         Kind::Search => None,
+        Kind::FromApp(name) => Some(Section::FromApp(name)),
     }
 }
 
@@ -349,6 +353,7 @@ pub fn enter_hint(item: &Item) -> Option<&'static str> {
         Kind::Ask => "Ask",
         Kind::Example => "Try",
         Kind::Search => "Search",
+        Kind::FromApp(_) => "Open",
     })
 }
 
