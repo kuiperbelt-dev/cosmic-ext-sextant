@@ -228,9 +228,9 @@ pub fn in_scope(unit: &str, description: &str) -> Vec<String> {
     ]
     .map(str::to_string)
     .to_vec();
-    argv.push(format!("--unit={unit}"));
     // Without one, systemd logs the command line as the unit's description.
     argv.push(format!("--description={description}"));
+    argv.push(format!("--unit={unit}"));
     argv.push("--".to_string());
     argv
 }
