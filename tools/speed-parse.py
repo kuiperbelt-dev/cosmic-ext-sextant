@@ -24,6 +24,8 @@ import sys
 
 # Two threads can write at once, which leaves a stray "[" before the time.
 TRACE = re.compile(r"^\[+(\d\d):(\d\d):(\d\d)\.(\d{6})\]\s+(.*)$")
+# Where a trace line was written into the middle of another line.
+SPLICED = re.compile(r"(?<=[^\[])(?=\[+\d\d:\d\d:\d\d\.\d{6}\])")
 # `2026-12-29T22:08:30.123Z cosmic-ext-sextant debug: text`, as KUIPERBELT_LOG=stderr prints.
 SERVICE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3})Z cosmic-ext-sextant \w+: (.*)$")
 ATTACH = re.compile(r"-> wl_surface#(\d+)\.attach\(wl_buffer#")
@@ -54,9 +56,11 @@ def epoch_us(utc):
 def events(lines):
     """Yields (epoch_us, kind, value) in log order."""
     last = None  # the latest epoch µs seen, from either kind of line
-    for line in lines:
-        # The service and libwayland share stderr, so a trace line can split a
-        # service line and strip its timestamp. "Applied" needs no time of its own.
+    # The service and libwayland share stderr, so a trace line can split a service
+    # line: the trace then follows the service line's start, and the rest of the
+    # service line comes later, without its timestamp.
+    for line in (piece for whole in lines for piece in SPLICED.split(whole)):
+        # "Applied" needs no time of its own.
         if not SERVICE.match(line):
             if APPLIED.search(line):
                 if last is not None:
