@@ -413,6 +413,8 @@ in `gnome-shell/search-providers` and `org.gnome.Shell.SearchProvider2` on the s
   selected, and nothing at or above it moves.
 - Asking can start programs, so only `dev.kuiperbelt.*` apps are on by default (unless their file
   says `DefaultDisabled`); Settings lists every app with a switch.
+- An app may name a result's file in an extra `path` meta. When that file is listed, the result
+  takes its row, selection included, and the file row goes.
 - A result already listed by Sextant (a file at the same place, or a file, contact, event or window
   of the same name) is left out.
 - The contract carries no activation token, so on Enter Sextant raises the app's open window itself

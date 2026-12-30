@@ -79,6 +79,8 @@ pub struct Found {
     pub title: String,
     pub description: Option<String>,
     pub icon: Option<icon::Handle>,
+    /// The file the result is, when the app names one.
+    pub path: Option<String>,
 }
 
 /// The data folders, the ones that win first.
@@ -300,6 +302,8 @@ async fn ask(
                     .map(|d| clean(&d))
                     .filter(|d| !d.is_empty()),
                 icon: result_icon(meta).or_else(|| app.icon.as_deref().map(apps::icon_handle)),
+                // Not in GNOME's contract: other launchers ignore it.
+                path: text("path").filter(|p| Path::new(p).is_absolute()),
                 id,
             })
         })
@@ -426,10 +430,16 @@ fn listed(results: &[Item], found: &Found) -> bool {
     })
 }
 
-/// Lists `app`'s answer. With `held`, the row the selection stays on, nothing at or above it
+/// Lists `app`'s answer. A result that names the path of a listed file takes that row's place,
+/// and so its selection; those paths are returned. For the other results: with `held`, the row the selection stays on, nothing at or above it
 /// moves: the rows go above the AI and web rows while it is above them, else at the end.
 /// Without one they go above the AI and web rows.
-pub fn place(results: &mut Vec<Item>, held: Option<usize>, app: &Searchable, found: Vec<Found>) {
+pub fn place(
+    results: &mut Vec<Item>,
+    held: Option<usize>,
+    app: &Searchable,
+    found: Vec<Found>,
+) -> Vec<String> {
     let mut before: Vec<&str> = Vec::new();
     for row in results.iter() {
         if let Kind::FromApp(name) = row.kind
@@ -440,26 +450,42 @@ pub fn place(results: &mut Vec<Item>, held: Option<usize>, app: &Searchable, fou
     }
     // Scores keep apps in the order they were listed, when later rows are ranked.
     let top = 100_000 - 100 * before.len() as u32;
-    let rows: Vec<Item> = found
-        .into_iter()
-        .filter(|f| !listed(results, f))
-        .enumerate()
-        .map(|(n, f)| Item {
-            provider: ProviderId::AppSearch,
-            key: key(&app.id, &f.id),
-            title: f.title,
-            subtitle: f.description,
-            icon: f.icon,
-            score: top - n as u32,
-            kind: Kind::FromApp(app.name),
-            date: None,
-        })
-        .collect();
+    let row = |n: usize, f: Found| Item {
+        provider: ProviderId::AppSearch,
+        key: key(&app.id, &f.id),
+        title: f.title,
+        subtitle: f.description,
+        icon: f.icon,
+        score: top - n as u32,
+        kind: Kind::FromApp(app.name),
+        date: None,
+    };
+    let mut taken = Vec::new();
+    let mut after_taken = 0;
+    let mut rows = Vec::new();
+    for (n, f) in found.into_iter().enumerate() {
+        let file = f.path.as_deref().and_then(|path| {
+            results
+                .iter()
+                .position(|r| paths::is_file_row(r) && r.key == path)
+        });
+        if let Some(at) = file {
+            taken.push(results[at].key.clone());
+            results[at] = row(n, f);
+            after_taken = after_taken.max(at + 1);
+        } else if !listed(results, &f) {
+            rows.push(row(n, f));
+        }
+    }
     let last = |k: Kind| matches!(k, Kind::Ask | Kind::Web);
+    // Beside the rows that took a file's place, while that moves nothing up to the selection.
+    let beside = after_taken > 0 && held.is_none_or(|i| after_taken > i);
     let on_last = held
         .and_then(|i| results.get(i))
         .is_some_and(|i| last(i.kind));
-    let at = if on_last {
+    let at = if beside {
+        after_taken
+    } else if on_last {
         results.len()
     } else {
         let from = held.map_or(0, |i| i + 1);
@@ -470,6 +496,7 @@ pub fn place(results: &mut Vec<Item>, held: Option<usize>, app: &Searchable, fou
             .unwrap_or(results.len())
     };
     results.splice(at..at, rows);
+    taken
 }
 
 /// What Enter and the preview pane do with these rows; [`search`] finds them.

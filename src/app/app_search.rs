@@ -15,6 +15,8 @@ pub(super) struct AppSearch {
     bus: Bus,
     /// The words of the query the apps are asked for.
     terms: Vec<String>,
+    /// Files whose rows an app's result has taken in this search.
+    taken: Vec<String>,
 }
 
 /// Reads which apps answer searches, off the UI thread.
@@ -28,6 +30,7 @@ pub(super) fn load() -> Task<Message> {
 impl Sextant {
     /// Waits for typing to rest before asking apps about search `n`.
     pub(super) fn apps_later(&mut self, n: u64) -> Option<Task<Message>> {
+        self.app_search.taken.clear();
         self.app_search.terms = app_search::terms(&self.query, self.mode)?;
         let (on, off) = (&self.config.apps_on, &self.config.apps_off);
         if !self.app_search.apps.iter().any(|a| a.on(on, off)) {
@@ -83,10 +86,20 @@ impl Sextant {
                 .get(self.selected)
                 .is_some_and(|i| matches!(i.kind, Kind::Ask | Kind::Web));
         let held = (!fallback).then_some(self.selected);
-        app_search::place(&mut self.results, held, app, found);
+        let taken = app_search::place(&mut self.results, held, app, found);
+        self.app_search.taken.extend(taken);
         if fallback {
             self.selected = selection_after_late_rows(&self.results, None, self.moved);
         }
+    }
+
+    /// Leaves out of late `rows` the files an app's result already stands for.
+    pub(super) fn without_taken(
+        &self,
+        mut rows: Vec<crate::providers::Item>,
+    ) -> Vec<crate::providers::Item> {
+        rows.retain(|r| !self.app_search.taken.contains(&r.key));
+        rows
     }
 
     /// Opens a result in its app. The app's open window is raised first: the contract has no

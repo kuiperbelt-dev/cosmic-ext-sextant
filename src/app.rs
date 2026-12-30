@@ -539,6 +539,7 @@ impl Sextant {
     /// Merges rows that arrived late from `from`; while choosing an app they
     /// belong to the search behind the list.
     fn merge_late_rows(&mut self, from: ProviderId, items: Vec<Item>) {
+        let items = self.without_taken(items);
         let (results, selected, moved) = match &mut self.open_with {
             Some(choosing) => {
                 let back = &mut choosing.back;
