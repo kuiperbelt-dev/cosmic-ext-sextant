@@ -1,3 +1,21 @@
+cosmic-ext-sextant (0.10.0) unstable; urgency=medium
+
+  * Shows matches from apps that answer searches, under each app's name:
+    from three letters, a moment after you stop typing. Our own apps are
+    on; switch others on in Settings.
+  * Buttons and spacing follow the density set in COSMIC.
+  * The launcher fits on short screens: it opens higher, and the list is
+    shorter where it must be.
+  * The preview pane's picture is as large as the keys and details leave
+    room for.
+  * Problems are written to the system log.
+  * AppImages opened from Sextant keep running when Sextant is updated
+    or restarted.
+  * Finds apps, windows, actions and people when the first letter or two
+    is missing: "elescope" finds Telescope.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Wed, 30 Dec 2026 18:26:22 -0500
+
 cosmic-ext-sextant (0.9.0) unstable; urgency=medium
 
   * Type a path and Sextant lists what is in that folder, narrowed as
