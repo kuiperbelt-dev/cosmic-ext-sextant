@@ -5,6 +5,7 @@ use std::time::Duration;
 use calc_engine::{Context, ErrorKind, Kind, Locale, Options, Rates, evaluate};
 
 use crate::Answer;
+use crate::Detail;
 use crate::related::connector;
 
 /// Longest a single evaluation may run. Evaluation happens on the UI thread per keystroke.
@@ -113,8 +114,8 @@ impl Calculator {
         }
         let detail = answer
             .rates_date
-            .map(|d| format!("European Central Bank rates from {d}"))
-            .or_else(|| lone.then(|| "Unit conversion".to_string()));
+            .map(|d| Detail::Rates(d.to_string()))
+            .or_else(|| lone.then_some(Detail::Conversion));
         Eval::Answer(Answer { value, detail })
     }
 
@@ -347,10 +348,7 @@ mod tests {
     fn currency_uses_the_given_rates_and_names_their_date() {
         let a = answer("100 usd to eur").unwrap();
         assert_eq!(a.value, "90.91 EUR");
-        assert_eq!(
-            a.detail.as_deref(),
-            Some("European Central Bank rates from 2026-12-17")
-        );
+        assert_eq!(a.detail, Some(Detail::Rates("2026-12-17".into())));
         assert_eq!(value("300 krone in euros").as_deref(), Some("40.21 euros"));
         assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));

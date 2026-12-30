@@ -206,15 +206,15 @@ pub fn ask_on(
                 "Sextant",
                 0u32,
                 crate::app::APP_ID,
-                "Open Sextant with the Super key?",
-                "Click to choose",
+                fl!("super-question"),
+                fl!("super-question-body"),
                 vec![
                     DEFAULT_ACTION,
-                    "Open Settings",
+                    &fl!("super-open-settings"),
                     TAKE_ACTION,
-                    "Use Super",
+                    &fl!("super-use"),
                     LATER_ACTION,
-                    "Not now",
+                    &fl!("super-not-now"),
                 ],
                 hints,
                 -1i32,
@@ -508,7 +508,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 pub fn take(config_home: &Path, state_home: &Path) -> Result<(), String> {
     let path = actions_file(config_home);
     let mut entries = match std::fs::read_to_string(&path) {
-        Ok(text) => parse(&text).ok_or("the shortcuts file has a format Sextant doesn't edit")?,
+        Ok(text) => parse(&text).ok_or_else(|| fl!("shortcuts-format"))?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e.to_string()),
     };
@@ -536,7 +536,7 @@ pub fn take(config_home: &Path, state_home: &Path) -> Result<(), String> {
 pub fn give_back(config_home: &Path, state_home: &Path) -> Result<(), String> {
     let path = actions_file(config_home);
     let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let mut entries = parse(&text).ok_or("the shortcuts file has a format Sextant doesn't edit")?;
+    let mut entries = parse(&text).ok_or_else(|| fl!("shortcuts-format"))?;
     let previous = std::fs::read_to_string(saved_file(state_home)).unwrap_or_default();
     entries.retain(|(k, _)| k != KEY);
     if !previous.is_empty() {

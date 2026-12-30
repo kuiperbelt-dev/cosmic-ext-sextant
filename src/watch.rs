@@ -15,7 +15,6 @@ pub const WINDOW: Duration = Duration::from_secs(10);
 const EMPTY_EVERY: Duration = Duration::from_secs(30);
 /// The end of a program's error output that is looked at.
 const LOOKED_AT: usize = 2400;
-const NO_FLATPAK: &str = "Some apps can’t start right now. Log out and back in to fix it.";
 
 /// What to tell when a program fails.
 pub struct Report {
@@ -71,11 +70,11 @@ pub fn spawn(
                         "A started program ended with {status}"
                     );
                     let body = if flatpak && sandbox_missing(&said) {
-                        NO_FLATPAK
+                        fl!("flatpak-broken")
                     } else {
-                        ""
+                        String::new()
                     };
-                    tell(&report.summary, body);
+                    tell(&report.summary, &body);
                     return;
                 }
                 _ => return,

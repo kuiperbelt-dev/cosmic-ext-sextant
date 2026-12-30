@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cosmic::widget::icon;
-use sextant_answers::{Answer, Calculator, Eval, Rates, time_answer};
+use sextant_answers::{Answer, Calculator, Detail, Eval, Rates, time_answer};
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
 use crate::desktop_clock;
@@ -66,11 +66,15 @@ fn answer_item(query: &str, answer: Answer, icon: Option<icon::Handle>) -> Item 
         provider: ProviderId::Answers,
         key: format!("answer:{query}"),
         title: answer.value,
-        subtitle: answer.detail,
+        subtitle: answer.detail.map(|d| match d {
+            Detail::Rates(date) => fl!("answer-rates", date = date),
+            Detail::Conversion => word!("answer-conversion"),
+            Detail::Text(text) => text,
+        }),
         icon,
         score: 0,
         kind: Kind::Answer,
-        date: None,
+        extra: Default::default(),
     }
 }
 
@@ -80,12 +84,12 @@ fn no_rates_item(icon: Option<icon::Handle>) -> Item {
     Item {
         provider: ProviderId::Answers,
         key: "hint:no-rates".to_string(),
-        title: "No exchange rates yet".to_string(),
-        subtitle: Some("Needs the internet once".to_string()),
+        title: fl!("no-rates"),
+        subtitle: Some(fl!("no-rates-note")),
         icon,
         score: 0,
         kind: Kind::Answer,
-        date: None,
+        extra: Default::default(),
     }
 }
 

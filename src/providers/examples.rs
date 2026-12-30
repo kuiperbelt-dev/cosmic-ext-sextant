@@ -6,17 +6,19 @@ use cosmic::widget::icon;
 use super::{Item, Kind, ProviderId};
 
 /// (what is filled in, what it does).
-const EXAMPLES: &[(&str, &str)] = &[
-    ("12*34", "Calculate"),
-    ("5 miles in km", "Convert units"),
-    ("100 usd to eur", "Convert money"),
-    ("3pm pst in london", "Time somewhere else"),
-    ("quit ", "Quit a program"),
-    ("> df -h", "Run a command"),
-    ("/file report", "Search files only"),
-    ("/ask why is the sky blue", "Ask AI"),
-    ("gh libcosmic", "Search GitHub"),
-    ("yt piano lesson", "Search YouTube"),
+type Example = (&'static str, fn() -> String);
+
+const EXAMPLES: &[Example] = &[
+    ("12*34", || fl!("example-calculate")),
+    ("5 miles in km", || fl!("example-units")),
+    ("100 usd to eur", || fl!("example-money")),
+    ("3pm pst in london", || fl!("example-time")),
+    ("quit ", || fl!("example-quit")),
+    ("> df -h", || fl!("example-command")),
+    ("/file report", || fl!("example-files")),
+    ("/ask why is the sky blue", || fl!("example-ask")),
+    ("gh libcosmic", || fl!("example-github")),
+    ("yt piano lesson", || fl!("example-youtube")),
 ];
 
 const PREFIX: &str = "example:";
@@ -34,11 +36,11 @@ pub fn rows() -> Vec<Item> {
             provider: ProviderId::Actions,
             key: format!("{PREFIX}{text}"),
             title: text.trim_end().to_string(),
-            subtitle: Some(does.to_string()),
+            subtitle: Some(does()),
             icon: Some(glyph.clone()),
             score: 0,
             kind: Kind::Example,
-            date: None,
+            extra: Default::default(),
         })
         .collect()
 }

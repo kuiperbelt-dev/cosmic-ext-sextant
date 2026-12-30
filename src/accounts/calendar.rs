@@ -95,7 +95,7 @@ pub fn when_text(ev: &Event, zone: Tz, now: DateTime<Utc>) -> String {
                 day_label(last, now_year)
             )
         };
-        return format!("{range}, All day");
+        return fl!("event-all-day", range = range);
     }
     let start = ev.start_utc().with_timezone(&zone);
     let end = ev.end_utc().with_timezone(&zone);
@@ -225,7 +225,7 @@ impl Calendar {
                 icon: Some(self.icon.clone()),
                 score,
                 kind: Kind::Event,
-                date: None,
+                extra: Default::default(),
             })
             .collect()
     }

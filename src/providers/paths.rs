@@ -162,13 +162,13 @@ impl Paths {
                 let host = url_host(&url[url.find("://")? + 3..]).to_string();
                 Some(Item {
                     provider: ProviderId::Paths,
-                    title: format!("Open {host}"),
+                    title: fl!("open-target", name = host),
                     subtitle: Some(url.clone()),
                     key: url,
                     icon: Some(self.browser.clone()),
                     score: 0,
                     kind: Kind::Path,
-                    date: None,
+                    extra: Default::default(),
                 })
             }
             Target::Path(path) => {
@@ -179,13 +179,13 @@ impl Paths {
                     .map_or_else(|| "/".to_string(), |n| n.to_string_lossy().into_owned());
                 Some(Item {
                     provider: ProviderId::Paths,
-                    title: format!("Open {name}"),
+                    title: fl!("open-target", name = name.as_str()),
                     subtitle: Some(display_dir(&path, &self.home)),
                     icon: Some(icon::from_name(icon_name(&name, dir)).size(32).handle()),
                     key: path.to_string_lossy().into_owned(),
                     score: 0,
                     kind: Kind::Path,
-                    date: None,
+                    extra: Default::default(),
                 })
             }
         }

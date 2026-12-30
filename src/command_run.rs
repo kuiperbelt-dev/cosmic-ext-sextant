@@ -131,7 +131,7 @@ fn watch(file: PathBuf, limit: Duration, report: fn(&str, &str)) {
         if started.elapsed() >= limit {
             let _ = std::fs::remove_file(&file);
             cosmic_ext_log::warning!("command-not-run", "The terminal did not run the command");
-            report("Could not open a terminal", "");
+            report(&fl!("terminal-failed"), "");
             return;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -157,7 +157,7 @@ pub async fn open(command: String, token: Option<String>) {
                 "A command could not be handed to a terminal: {:?}",
                 e.kind()
             );
-            notify::say("Could not open a terminal", "");
+            notify::say(&fl!("terminal-failed"), "");
             return;
         }
     };
@@ -204,9 +204,9 @@ pub fn sweep(dir: &Path) {
 pub fn ending(code: Option<i32>, signal: Option<i32>) -> Option<String> {
     match (code, signal) {
         (Some(0), _) => None,
-        (Some(code), _) => Some(format!("exit {code}")),
-        (None, Some(signal)) => Some(format!("signal {signal}")),
-        (None, None) => Some("no exit code".to_string()),
+        (Some(code), _) => Some(fl!("ended-exit", code = code.to_string())),
+        (None, Some(signal)) => Some(fl!("ended-signal", signal = signal.to_string())),
+        (None, None) => Some(fl!("ended-unknown")),
     }
 }
 
@@ -296,7 +296,7 @@ pub fn quiet(
             Err(e) => Some(e.to_string()),
         };
         if let Some(how) = failed {
-            report(&format!("Command failed, {how}"), &shown);
+            report(&fl!("command-failed", how = how), &shown);
         }
     };
     if let Err(e) = std::thread::Builder::new()

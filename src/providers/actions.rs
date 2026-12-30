@@ -3,9 +3,35 @@
 use std::path::Path;
 
 use cosmic::widget::icon;
+use i18n_embed::fluent::FluentLanguageLoader;
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
+use crate::fl::{ENGLISH, LANGUAGE_LOADER};
 use crate::fuzzy::Fuzzy;
+
+/// A message of the tables below, looked up in the loader it is given.
+type Words = fn(&FluentLanguageLoader) -> String;
+
+macro_rules! w {
+    ($id:literal) => {
+        |loader| i18n_embed_fl::fl!(loader, $id)
+    };
+}
+
+/// A row's name, looked up once.
+struct Name {
+    shown: String,
+    /// The English name, when it differs from the shown one: typing it still finds the row.
+    english: Option<String>,
+}
+
+impl Name {
+    fn of(words: Words) -> Name {
+        let shown = words(&LANGUAGE_LOADER);
+        let english = Some(words(&ENGLISH)).filter(|e| *e != shown);
+        Name { shown, english }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Run {
@@ -28,8 +54,8 @@ enum Run {
 #[derive(Debug, Clone, Copy)]
 struct Action {
     id: &'static str,
-    title: &'static str,
-    subtitle: &'static str,
+    title: Words,
+    subtitle: Words,
     keywords: &'static [&'static str],
     icon: &'static str,
     run: Run,
@@ -38,128 +64,128 @@ struct Action {
 const SYSTEM: &[Action] = &[
     Action {
         id: "sextant-settings",
-        title: "Sextant Settings",
-        subtitle: "Sextant · AI, clipboard, results, Super key",
+        title: w!("action-settings"),
+        subtitle: w!("action-settings-note"),
         keywords: &["settings", "preferences", "sextant", "options", "configure"],
         icon: "preferences-system",
         run: Run::OwnSettings,
     },
     Action {
         id: "clipboard-history",
-        title: "Clipboard history",
-        subtitle: "Sextant",
+        title: w!("action-clipboard-history"),
+        subtitle: w!("action-clipboard-history-note"),
         keywords: &["clipboard", "history", "copied", "paste"],
         icon: "edit-paste",
         run: Run::ShowClipboard,
     },
     Action {
         id: "clear-clipboard",
-        title: "Clear Clipboard History",
-        subtitle: "Sextant · pinned entries stay",
+        title: w!("action-clear-clipboard"),
+        subtitle: w!("action-clear-clipboard-note"),
         keywords: &["clipboard", "clear", "history", "forget"],
         icon: "edit-clear-all",
         run: Run::ClearClipboard,
     },
     Action {
         id: "super-take",
-        title: "Use Sextant for the Super Key",
-        subtitle: "Sextant · Super opens COSMIC Launcher now",
+        title: w!("action-super-take"),
+        subtitle: w!("action-super-take-note"),
         keywords: &["super", "launcher", "hotkey", "shortcut", "spotlight"],
         icon: "input-keyboard",
         run: Run::SuperKey(true),
     },
     Action {
         id: "super-give-back",
-        title: "Give the Super Key Back to COSMIC Launcher",
-        subtitle: "Sextant · Super opens Sextant now",
+        title: w!("action-super-give-back"),
+        subtitle: w!("action-super-give-back-note"),
         keywords: &["super", "launcher", "hotkey", "shortcut", "cosmic launcher"],
         icon: "input-keyboard",
         run: Run::SuperKey(false),
     },
     Action {
         id: "lock",
-        title: "Lock Screen",
-        subtitle: "System",
+        title: w!("action-lock"),
+        subtitle: w!("action-system-note"),
         keywords: &["lock", "away"],
         icon: "system-lock-screen",
         run: Run::Command(&["loginctl", "lock-session"]),
     },
     Action {
         id: "suspend",
-        title: "Sleep",
-        subtitle: "System",
+        title: w!("action-suspend"),
+        subtitle: w!("action-system-note"),
         keywords: &["suspend", "sleep"],
         icon: "system-suspend",
         run: Run::Command(&["systemctl", "suspend"]),
     },
     Action {
         id: "log-out",
-        title: "Log Out…",
-        subtitle: "System · asks first",
+        title: w!("action-log-out"),
+        subtitle: w!("action-system-asks-note"),
         keywords: &["logout", "sign out", "log off"],
         icon: "system-log-out",
         run: Run::Command(&["cosmic-osd", "log-out"]),
     },
     Action {
         id: "restart",
-        title: "Restart…",
-        subtitle: "System · asks first",
+        title: w!("action-restart"),
+        subtitle: w!("action-system-asks-note"),
         keywords: &["reboot", "restart"],
         icon: "system-reboot",
         run: Run::Command(&["cosmic-osd", "restart"]),
     },
     Action {
         id: "shutdown",
-        title: "Shut Down…",
-        subtitle: "System · asks first",
+        title: w!("action-shut-down"),
+        subtitle: w!("action-system-asks-note"),
         keywords: &["power off", "shutdown", "turn off"],
         icon: "system-shutdown",
         run: Run::Command(&["cosmic-osd", "shutdown"]),
     },
     Action {
         id: "enter-bios",
-        title: "Restart to Firmware Setup…",
-        subtitle: "System · asks first",
+        title: w!("action-firmware-setup"),
+        subtitle: w!("action-system-asks-note"),
         keywords: &["bios", "uefi", "firmware"],
         icon: "system-reboot",
         run: Run::Command(&["cosmic-osd", "enter-bios"]),
     },
     Action {
         id: "dark-mode",
-        title: "Toggle Dark Mode",
-        subtitle: "Appearance",
+        title: w!("action-dark-mode"),
+        subtitle: w!("action-dark-mode-note"),
         keywords: &["dark", "light", "theme", "night"],
         icon: "weather-clear-night",
         run: Run::Toggle("com.system76.CosmicTheme.Mode", 1, "is_dark"),
     },
     Action {
         id: "dnd",
-        title: "Toggle Do Not Disturb",
-        subtitle: "Notifications",
+        title: w!("action-do-not-disturb"),
+        subtitle: w!("action-do-not-disturb-note"),
         keywords: &["dnd", "do not disturb", "quiet", "notifications", "focus"],
         icon: "notification-disabled-symbolic",
         run: Run::Toggle("com.system76.CosmicNotifications", 1, "do_not_disturb"),
     },
     Action {
         id: "screenshot",
-        title: "Take Screenshot",
-        subtitle: "System",
+        title: w!("action-screenshot"),
+        subtitle: w!("action-system-note"),
         keywords: &["screenshot", "screen capture", "snip", "print screen"],
         icon: "applets-screenshooter",
         run: Run::Command(&["cosmic-screenshot"]),
     },
     Action {
         id: "open-trash",
-        title: "Trash",
-        subtitle: "Files",
+        title: w!("action-open-trash"),
+        subtitle: w!("action-open-trash-note"),
         keywords: &["trash", "bin", "recycle bin", "deleted files"],
         icon: "user-trash",
         run: Run::Command(&["cosmic-files", "--trash"]),
     },
     Action {
         id: "empty-trash",
-        title: "Empty Trash",
-        subtitle: "Files · deletes what is in it for good",
+        title: w!("action-empty-trash"),
+        subtitle: w!("action-empty-trash-note"),
         keywords: &["trash", "bin", "recycle"],
         icon: "user-trash-full",
         run: Run::EmptyTrash,
@@ -175,78 +201,86 @@ pub fn cautious(item: &Item) -> bool {
 }
 
 /// COSMIC Settings pages: (`cosmic-settings` command, title, extra keywords).
-const SETTINGS_PAGES: &[(&str, &str, &[&str])] = &[
+const SETTINGS_PAGES: &[(&str, Words, &[&str])] = &[
     (
         "accessibility",
-        "Accessibility",
+        w!("page-accessibility"),
         &["a11y", "screen reader", "contrast"],
     ),
-    ("about", "About", &["version", "hardware", "system info"]),
+    (
+        "about",
+        w!("page-about"),
+        &["version", "hardware", "system info"],
+    ),
     (
         "appearance",
-        "Appearance",
+        w!("page-appearance"),
         &["theme", "dark", "accent", "font", "icons"],
     ),
-    ("applications", "Applications", &[]),
-    ("bluetooth", "Bluetooth", &["pair", "headphones"]),
-    ("date-time", "Date & Time", &["clock", "timezone"]),
+    ("applications", w!("page-applications"), &[]),
+    ("bluetooth", w!("page-bluetooth"), &["pair", "headphones"]),
+    ("date-time", w!("page-date-time"), &["clock", "timezone"]),
     (
         "default-apps",
-        "Default Applications",
+        w!("page-default-apps"),
         &["browser", "open with"],
     ),
-    ("desktop", "Desktop", &[]),
+    ("desktop", w!("page-desktop"), &[]),
     (
         "displays",
-        "Displays",
+        w!("page-displays"),
         &["monitor", "resolution", "scale", "night light"],
     ),
-    ("dock", "Dock", &[]),
-    ("input", "Input Devices", &[]),
+    ("dock", w!("page-dock"), &[]),
+    ("input", w!("page-input"), &[]),
     (
         "keyboard",
-        "Keyboard",
+        w!("page-keyboard"),
         &["shortcuts", "layout", "keybindings"],
     ),
-    ("mouse", "Mouse", &["pointer", "cursor speed"]),
-    ("network", "Network", &["internet", "proxy"]),
-    ("os-updates", "OS Updates", &["upgrade", "updates"]),
-    ("panel", "Panel", &["top bar", "applets"]),
-    ("power", "Power", &["battery", "power profile"]),
+    ("mouse", w!("page-mouse"), &["pointer", "cursor speed"]),
+    ("network", w!("page-network"), &["internet", "proxy"]),
+    ("os-updates", w!("page-os-updates"), &["upgrade", "updates"]),
+    ("panel", w!("page-panel"), &["top bar", "applets"]),
+    ("power", w!("page-power"), &["battery", "power profile"]),
     (
         "region-language",
-        "Region & Language",
+        w!("page-region-language"),
         &["locale", "language", "formats"],
     ),
     (
         "sound",
-        "Sound",
+        w!("page-sound"),
         &["audio", "volume", "speaker", "microphone"],
     ),
     (
         "startup-apps",
-        "Startup Applications",
+        w!("page-startup-apps"),
         &["autostart", "login items"],
     ),
-    ("system", "System & Accounts", &[]),
-    ("touchpad", "Touchpad", &["trackpad", "gestures"]),
-    ("users", "Users", &["accounts", "password"]),
-    ("vpn", "VPN", &["wireguard"]),
-    ("wallpaper", "Wallpaper", &["background"]),
+    ("system", w!("page-system"), &[]),
+    ("touchpad", w!("page-touchpad"), &["trackpad", "gestures"]),
+    ("users", w!("page-users"), &["accounts", "password"]),
+    ("vpn", w!("page-vpn"), &["wireguard"]),
+    ("wallpaper", w!("page-wallpaper"), &["background"]),
     (
         "window-management",
-        "Window Management",
+        w!("page-window-management"),
         &["tiling", "focus"],
     ),
-    ("wired", "Wired", &["ethernet"]),
-    ("wireless", "Wi-Fi", &["wifi", "wireless"]),
-    ("workspaces", "Workspaces", &[]),
+    ("wired", w!("page-wired"), &["ethernet"]),
+    ("wireless", w!("page-wireless"), &["wifi", "wireless"]),
+    ("workspaces", w!("page-workspaces"), &[]),
 ];
 
 pub struct Actions {
     /// Where the Super key's shortcut file lives.
     config_home: std::path::PathBuf,
     fuzzy: Fuzzy,
+    /// The names and second lines of [`SYSTEM`], in its order.
+    system: Vec<(Name, String)>,
+    /// The names of [`SETTINGS_PAGES`], in its order.
+    pages: Vec<Name>,
     action_icons: Vec<icon::Handle>,
     settings_icon: icon::Handle,
 }
@@ -256,6 +290,11 @@ impl Actions {
         Actions {
             config_home: crate::superkey::config_home(),
             fuzzy: Fuzzy::default(),
+            system: SYSTEM
+                .iter()
+                .map(|a| (Name::of(a.title), (a.subtitle)(&LANGUAGE_LOADER)))
+                .collect(),
+            pages: SETTINGS_PAGES.iter().map(|p| Name::of(p.1)).collect(),
             action_icons: SYSTEM
                 .iter()
                 .map(|a| icon::from_name(a.icon).size(32).handle())
@@ -266,15 +305,23 @@ impl Actions {
         }
     }
 
-    fn score(&mut self, q: &crate::fuzzy::Prepared, title: &str, keywords: &[&str]) -> Option<u32> {
-        let mut best = self.fuzzy.name_score(q, title);
+    fn score(
+        fuzzy: &mut Fuzzy,
+        q: &crate::fuzzy::Prepared,
+        name: &Name,
+        keywords: &[&str],
+    ) -> Option<u32> {
+        let mut best = fuzzy.name_score(q, &name.shown);
+        if let Some(english) = &name.english {
+            best = best.max(fuzzy.name_score(q, english));
+        }
         // Keywords are other names, matched as typed: a typo allowance on
         // them finds "launcher" for "lunch".
         for k in keywords
             .iter()
             .filter(|k| k.to_lowercase().contains(q.lower()))
         {
-            best = best.max(self.fuzzy.score(q, k));
+            best = best.max(fuzzy.score(q, k));
         }
         best
     }
@@ -283,28 +330,30 @@ impl Actions {
 impl Actions {
     fn system_item(&self, i: usize, score: u32) -> Item {
         let a = &SYSTEM[i];
+        let (name, subtitle) = &self.system[i];
         Item {
             provider: ProviderId::Actions,
             key: format!("action:{}", a.id),
-            title: a.title.to_string(),
-            subtitle: Some(a.subtitle.to_string()),
+            title: name.shown.clone(),
+            subtitle: Some(subtitle.clone()),
             icon: Some(self.action_icons[i].clone()),
             score,
             kind: Kind::Action,
-            date: None,
+            extra: Default::default(),
         }
     }
 
-    fn page_item(&self, page: &str, title: &str, score: u32) -> Item {
+    fn page_item(&self, i: usize, score: u32) -> Item {
+        let page = SETTINGS_PAGES[i].0;
         Item {
             provider: ProviderId::Actions,
             key: format!("settings:{page}"),
-            title: format!("{title} Settings"),
-            subtitle: Some("COSMIC Settings".to_string()),
+            title: fl!("page-row", page = self.pages[i].shown.as_str()),
+            subtitle: Some(word!("page-row-note")),
             icon: Some(self.settings_icon.clone()),
             score,
             kind: Kind::Action,
-            date: None,
+            extra: Default::default(),
         }
     }
 }
@@ -321,7 +370,7 @@ impl Provider for Actions {
         let mut items = Vec::new();
         let mut super_state = None;
         for (i, a) in SYSTEM.iter().enumerate() {
-            if let Some(score) = self.score(&q, a.title, a.keywords) {
+            if let Some(score) = Self::score(&mut self.fuzzy, &q, &self.system[i].0, a.keywords) {
                 if let Run::SuperKey(take) = a.run {
                     let st = super_state
                         .get_or_insert_with(|| crate::superkey::state(&self.config_home));
@@ -337,11 +386,11 @@ impl Provider for Actions {
                 items.push(self.system_item(i, score));
             }
         }
-        for &(page, title, keywords) in SETTINGS_PAGES {
+        for (i, &(_, _, keywords)) in SETTINGS_PAGES.iter().enumerate() {
             let mut words = keywords.to_vec();
             words.push("settings");
-            if let Some(score) = self.score(&q, title, &words) {
-                items.push(self.page_item(page, title, score));
+            if let Some(score) = Self::score(&mut self.fuzzy, &q, &self.pages[i], &words) {
+                items.push(self.page_item(i, score));
             }
         }
         items
@@ -350,8 +399,8 @@ impl Provider for Actions {
     /// Not the Super key rows: they are offered, not suggested.
     fn row(&self, key: &str) -> Option<Item> {
         if let Some(page) = key.strip_prefix("settings:") {
-            let &(page, title, _) = SETTINGS_PAGES.iter().find(|p| p.0 == page)?;
-            return Some(self.page_item(page, title, 0));
+            let i = SETTINGS_PAGES.iter().position(|p| p.0 == page)?;
+            return Some(self.page_item(i, 0));
         }
         let id = key.strip_prefix("action:")?;
         let i = SYSTEM
@@ -410,12 +459,12 @@ pub fn super_offer() -> Item {
     Item {
         provider: ProviderId::Actions,
         key: format!("action:{}", action.id),
-        title: action.title.to_string(),
-        subtitle: Some(action.subtitle.to_string()),
+        title: (action.title)(&LANGUAGE_LOADER),
+        subtitle: Some((action.subtitle)(&LANGUAGE_LOADER)),
         icon: Some(icon::from_name(action.icon).size(32).handle()),
         score: 0,
         kind: Kind::Action,
-        date: None,
+        extra: Default::default(),
     }
 }
 
@@ -425,12 +474,12 @@ pub fn ask_setup_row() -> Item {
     Item {
         provider: ProviderId::Actions,
         key: ASK_SETUP_KEY.to_string(),
-        title: "Set up Ask AI…".to_string(),
+        title: word!("ask-setup"),
         subtitle: None,
         icon: Some(icon::from_name("dialog-question").size(32).handle()),
         score: 0,
         kind: Kind::Action,
-        date: None,
+        extra: Default::default(),
     }
 }
 
@@ -443,11 +492,11 @@ pub fn search_row(text: &str) -> Item {
         provider: ProviderId::Actions,
         key: format!("{SEARCH_KEY}{text}"),
         title: text.to_string(),
-        subtitle: Some("Recent search".to_string()),
+        subtitle: Some(word!("recent-search")),
         icon: Some(icon::from_name("system-search-symbolic").size(32).handle()),
         score: 0,
         kind: Kind::Search,
-        date: None,
+        extra: Default::default(),
     }
 }
 

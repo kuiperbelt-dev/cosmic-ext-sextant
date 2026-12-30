@@ -107,36 +107,26 @@ pub fn memory_text(bytes: u64) -> String {
 
 /// A row's second line.
 pub fn detail(program: &Program, verb: Verb) -> String {
-    let count = |n: usize, one: &str, many: &str| {
-        if n == 1 {
-            format!("1 {one}")
-        } else {
-            format!("{n} {many}")
-        }
-    };
     let processes = program.processes.len();
     let mut parts = Vec::new();
     if processes > 0 {
         parts.push(memory_text(program.memory));
     }
     if program.copies > 1 {
-        parts.push(count(program.copies, "copy", "copies"));
+        parts.push(fl!("program-copies", count = program.copies));
     }
     if program.ends > 0 {
-        parts.push(format!(
-            "ends {}",
-            count(program.ends, "process", "processes")
-        ));
+        parts.push(fl!("program-ends", count = program.ends));
     } else if verb == Verb::Quit && program.windows.len() > 1 {
-        parts.push(count(program.windows.len(), "window", "windows"));
+        parts.push(fl!("program-windows", count = program.windows.len()));
     } else if processes > 0 && (verb == Verb::Kill || processes > 1) {
-        parts.push(count(processes, "process", "processes"));
+        parts.push(fl!("program-processes", count = processes));
     }
     if verb == Verb::Quit && program.ends_unasked {
-        parts.push("ends without asking".to_string());
+        parts.push(fl!("program-ends-unasked"));
     }
     if verb == Verb::Kill {
-        parts.push("unsaved work is lost".to_string());
+        parts.push(fl!("program-loses-work"));
     }
     parts.join(" · ")
 }
@@ -242,12 +232,12 @@ impl Reader {
         Some(Item {
             provider: ProviderId::Programs,
             key: format!("{OFFER_KEY}{}", program.key),
-            title: format!("Force quit {}", program.name),
+            title: fl!("force-quit-row", name = program.name.clone()),
             subtitle: Some(detail(&program, Verb::Kill)),
             icon: Some(program_icon(&program)),
             score: 0,
             kind: Kind::ForceQuit,
-            date: None,
+            extra: Default::default(),
         })
     }
 
@@ -330,7 +320,7 @@ fn rows(fuzzy: &mut Fuzzy, list: &[Listed], words: &Words) -> Vec<Item> {
                     Verb::Quit => Kind::Quit,
                     Verb::Kill => Kind::ForceQuit,
                 },
-                date: None,
+                extra: Default::default(),
             })
         })
         .collect()

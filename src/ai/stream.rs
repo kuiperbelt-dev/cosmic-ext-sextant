@@ -9,7 +9,9 @@ use super::process::ANSWER_LIMIT;
 use super::{Event, SYSTEM_PROMPT};
 
 /// Said after an answer that stopped at the model's length limit.
-pub const CUT_NOTE: &str = "\n(The answer was cut off at the length limit.)";
+pub fn cut_note() -> String {
+    format!("\n{}", fl!("ask-cut"))
+}
 
 /// The chat request OpenAI-compatible APIs and Ollama both take: a system
 /// message, the question, streamed.
@@ -91,7 +93,7 @@ impl<'a, P: Fn(&str) -> Line> Driver<'a, P> {
             return false;
         }
         if self.truncated {
-            let _ = self.out.blocking_send(Event::Text(CUT_NOTE.into()));
+            let _ = self.out.blocking_send(Event::Text(cut_note()));
         }
         let _ = self.out.blocking_send(Event::Finished);
         true
@@ -108,7 +110,7 @@ impl<'a, P: Fn(&str) -> Line> Driver<'a, P> {
             Line::Text(t) => {
                 self.text_bytes += t.len();
                 if self.text_bytes > ANSWER_LIMIT {
-                    return self.fail("The answer was too long.");
+                    return self.fail(&fl!("ask-too-long"));
                 }
                 self.out
                     .blocking_send(Event::Text(strip_terminal_codes(&t)))
@@ -189,7 +191,7 @@ mod tests {
             got,
             [
                 Event::Text("Half an ans".into()),
-                Event::Text(CUT_NOTE.into()),
+                Event::Text(cut_note()),
                 Event::Finished
             ]
         );

@@ -23,11 +23,8 @@ pub fn sign_in_row(stuck: &[String]) -> Item {
     Item {
         provider: ProviderId::Contacts,
         key: SIGN_IN_KEY.to_string(),
-        title: "Contacts and calendar can't sync".to_string(),
-        subtitle: Some(format!(
-            "{} needs signing in again, with every permission allowed · Enter opens Online Accounts",
-            stuck.join(", ")
-        )),
+        title: fl!("sign-in-title"),
+        subtitle: Some(fl!("sign-in-note", accounts = stuck.join(", "))),
         icon: Some(
             cosmic::widget::icon::from_name("dialog-warning")
                 .size(32)
@@ -35,7 +32,7 @@ pub fn sign_in_row(stuck: &[String]) -> Item {
         ),
         score: 0,
         kind: Kind::Action,
-        date: None,
+        extra: Default::default(),
     }
 }
 

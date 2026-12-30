@@ -157,7 +157,7 @@ mod tests {
             icon: None,
             score: 0,
             kind: Kind::File,
-            date: None,
+            extra: Default::default(),
         }
     }
 

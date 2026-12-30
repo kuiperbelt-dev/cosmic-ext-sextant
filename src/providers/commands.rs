@@ -119,7 +119,7 @@ impl Commands {
             icon: Some(self.icon.clone()),
             score,
             kind: Kind::Command,
-            date: None,
+            extra: Default::default(),
         }
     }
 }
@@ -137,11 +137,11 @@ impl Provider for Commands {
         let mut items = Vec::new();
         if !words.command.is_empty() {
             let note = if words.private {
-                "Run in a terminal · not kept"
+                word!("command-run-private")
             } else {
-                "Run in a terminal"
+                word!("command-run")
             };
-            items.push(self.row(TYPED_KEY, words.command, note, u32::MAX));
+            items.push(self.row(TYPED_KEY, words.command, &note, u32::MAX));
         }
         let prepared = self.fuzzy.prepare(words.command);
         for (age, command) in self.store.newest_first().iter().enumerate() {
@@ -160,7 +160,7 @@ impl Provider for Commands {
             } else {
                 PAST_KEY
             };
-            items.push(self.row(start, command, "Run again", score));
+            items.push(self.row(start, command, &word!("command-again"), score));
         }
         items
     }

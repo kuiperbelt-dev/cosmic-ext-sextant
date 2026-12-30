@@ -15,16 +15,6 @@ use zbus::zvariant::{OwnedValue, Value};
 
 use super::{Item, Kind, Outcome, Provider, ProviderId, apps, paths};
 
-/// Every new word a person sees for this.
-pub mod text {
-    pub const SETTINGS_TITLE: &str = "Search in apps";
-    pub const SETTINGS_NOTE: &str = "What you type is passed to the apps that are on.";
-
-    pub fn did_not_open(app: &str) -> String {
-        format!("{app} didn't open")
-    }
-}
-
 /// Asked after typing rests this long.
 pub const PAUSE: Duration = Duration::from_millis(150);
 /// Letters before apps are asked.
@@ -458,7 +448,7 @@ pub fn place(
         icon: f.icon,
         score: top - n as u32,
         kind: Kind::FromApp(app.name),
-        date: None,
+        extra: Default::default(),
     };
     let mut taken = Vec::new();
     let mut after_taken = 0;

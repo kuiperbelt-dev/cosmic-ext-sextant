@@ -18,13 +18,13 @@ pub enum Mode {
 impl Mode {
     pub const BROWSE: [Mode; 4] = [Mode::Apps, Mode::Files, Mode::Actions, Mode::Clipboard];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Mode::All => "All",
-            Mode::Apps => "Apps",
-            Mode::Files => "Files",
-            Mode::Actions => "Actions",
-            Mode::Clipboard => "Clipboard",
+            Mode::All => word!("chip-all"),
+            Mode::Apps => word!("section-apps"),
+            Mode::Files => word!("section-files"),
+            Mode::Actions => word!("section-actions"),
+            Mode::Clipboard => word!("section-clipboard"),
         }
     }
 
@@ -351,11 +351,11 @@ pub fn opened_fact(kind: Kind, picks: u32) -> Option<(String, String)> {
         return None;
     }
     let times = if picks == 1 {
-        "once".to_string()
+        fl!("fact-once")
     } else {
-        format!("{picks} times")
+        fl!("fact-times", count = picks)
     };
-    Some(("Opened".to_string(), times))
+    Some((fl!("fact-opened"), times))
 }
 
 #[cfg(test)]
@@ -381,7 +381,7 @@ mod tests {
                     icon: None,
                     score,
                     kind,
-                    date: None,
+                    extra: Default::default(),
                 })
                 .collect()
         }
@@ -541,7 +541,7 @@ mod tests {
                 icon: None,
                 score: 0,
                 kind,
-                date: None,
+                extra: Default::default(),
             };
             e.activate(&item, NOW);
             assert_eq!(e.frecency.boost(&item.key, NOW), 0, "{kind:?}");

@@ -121,12 +121,12 @@ fn chat_within(base: &str, model: &str, prompt: &str, out: &Sender<Event>, idle:
     match result {
         _ if driver.reported() => {}
         Err(Error::Cancelled) => {}
-        Err(Error::Connect) => fail(out, "Ollama is not running on this computer."),
-        Err(Error::Idle) => fail(out, "Ollama stopped answering."),
-        Err(Error::Broken) => fail(out, "Ollama stopped before the answer was complete."),
+        Err(Error::Connect) => fail(out, &fl!("ollama-not-running")),
+        Err(Error::Idle) => fail(out, &fl!("ollama-silent")),
+        Err(Error::Broken) => fail(out, &fl!("ollama-incomplete")),
         Ok(200..=299) if driver.end() => {}
-        Ok(200..=299) => fail(out, "Ollama stopped before the answer was complete."),
-        Ok(status) => fail(out, &format!("Ollama answered with status {status}.")),
+        Ok(200..=299) => fail(out, &fl!("ollama-incomplete")),
+        Ok(status) => fail(out, &fl!("ollama-status", status = status.to_string())),
     }
 }
 

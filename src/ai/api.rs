@@ -10,7 +10,7 @@
 
 use std::io::Read;
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -63,10 +63,10 @@ pub enum Kind {
 impl Kind {
     pub const ALL: [Kind; 2] = [Kind::OpenAi, Kind::Anthropic];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Kind::OpenAi => "OpenAI-compatible",
-            Kind::Anthropic => "Anthropic",
+            Kind::OpenAi => fl!("api-kind-openai"),
+            Kind::Anthropic => "Anthropic".to_string(),
         }
     }
 
@@ -112,9 +112,6 @@ struct Address {
     path: String,
 }
 
-const BAD_ADDRESS: &str =
-    "The service’s address is not valid. Use https://, or http:// for this computer.";
-
 fn is_loopback(host: &str) -> bool {
     let name = if host.starts_with('[') {
         host.split_once("]:")
@@ -138,15 +135,15 @@ fn parse_address(text: &str) -> Result<Address, String> {
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || !c.is_ascii() || "\\#%".contains(c))
     {
-        return Err(BAD_ADDRESS.into());
+        return Err(fl!("api-bad-address"));
     }
-    let uri: Uri = text.parse().map_err(|_| BAD_ADDRESS.to_string())?;
+    let uri: Uri = text.parse().map_err(|_| fl!("api-bad-address"))?;
     let https = match uri.scheme_str() {
         Some("https") => true,
         Some("http") => false,
-        _ => return Err(BAD_ADDRESS.into()),
+        _ => return Err(fl!("api-bad-address")),
     };
-    let authority = uri.authority().ok_or_else(|| BAD_ADDRESS.to_string())?;
+    let authority = uri.authority().ok_or_else(|| fl!("api-bad-address"))?;
     let host = authority.as_str().to_ascii_lowercase();
     // The host the keyring and the messages use must be the one the parser
     // found: nothing but its name and port.
@@ -155,13 +152,10 @@ fn parse_address(text: &str) -> Result<Address, String> {
         None => authority.host().to_string(),
     };
     if uri.query().is_some() || host != found.to_ascii_lowercase() || host.contains('@') {
-        return Err(BAD_ADDRESS.into());
+        return Err(fl!("api-bad-address"));
     }
     if !https && !is_loopback(&host) {
-        return Err(
-            "The service’s address must start with https:// (http:// works only for this computer)."
-                .into(),
-        );
+        return Err(fl!("api-needs-https"));
     }
     Ok(Address {
         https,
@@ -198,9 +192,9 @@ impl Api {
         };
         let url = format!("{scheme}://{}{path}", a.host);
         // The host a request goes to is the host keys are kept under.
-        let parsed: ureq::http::Uri = url.parse().map_err(|_| BAD_ADDRESS.to_string())?;
+        let parsed: ureq::http::Uri = url.parse().map_err(|_| fl!("api-bad-address"))?;
         if parsed.authority().map(|x| x.as_str()) != Some(a.host.as_str()) {
-            return Err(BAD_ADDRESS.into());
+            return Err(fl!("api-bad-address"));
         }
         Ok(url)
     }
@@ -233,26 +227,43 @@ impl Api {
 /// The one line shown for an HTTP status that is not a success.
 pub fn status_message(status: u16) -> String {
     match status {
-        401 | 403 => "The service did not accept the key. Check it in Settings.".into(),
-        404 => "The service did not find that address or model. Check both in Settings.".into(),
-        429 => "Too many questions, or your allowance is used up. Try again later.".into(),
-        400 | 422 => {
-            "The service did not accept the question. Check the model name in Settings.".into()
-        }
-        300..=399 => "The service has moved. Use its new address.".into(),
+        401 | 403 => settings_bound(fl!("api-key-refused")),
+        404 => settings_bound(fl!("api-not-found")),
+        429 => fl!("api-allowance"),
+        400 | 422 => settings_bound(fl!("api-question-refused")),
+        300..=399 => fl!("api-moved"),
         _ => {
             cosmic_ext_log::warning!(
                 "ask-refused",
                 "Ask AI: the service answered with status {status}"
             );
-            "The service had a problem. Try again later.".into()
+            fl!("api-problem")
         }
     }
 }
 
 /// The line shown when the keyring cannot give the key.
 pub fn missing_key_message(host: &str) -> String {
-    format!("No API key is saved for {host}. Add it in Settings.")
+    settings_bound(fl!("api-no-key", host = host))
+}
+
+/// The messages that send the user to Settings.
+static SETTINGS_BOUND: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn settings_bound(message: String) -> String {
+    if let Ok(mut said) = SETTINGS_BOUND.lock()
+        && !said.contains(&message)
+    {
+        said.push(message.clone());
+    }
+    message
+}
+
+/// Whether an error sends the user to Settings.
+pub fn points_to_settings(error: &str) -> bool {
+    SETTINGS_BOUND
+        .lock()
+        .is_ok_and(|said| said.iter().any(|m| m == error))
 }
 
 /// Reads one line of the event stream. Only `data:` lines matter: the JSON
@@ -271,7 +282,7 @@ pub fn parse_line(kind: Kind, line: &str) -> Line {
     match kind {
         Kind::OpenAi => {
             if v.get("error").is_some() {
-                return Line::Error("The service reported an error while answering.".into());
+                return Line::Error(fl!("api-error"));
             }
             let choice = v.pointer("/choices/0");
             if let Some(t) = choice
@@ -304,17 +315,14 @@ pub fn parse_line(kind: Kind, line: &str) -> Line {
                 }
             }
             Some("message_stop") => Line::Done,
-            Some("error") => Line::Error(
-                match v.pointer("/error/type").and_then(|t| t.as_str()) {
-                    Some("overloaded_error") => "The service is too busy. Try again later.",
-                    Some("rate_limit_error") => "Too many questions. Try again later.",
-                    Some("authentication_error" | "permission_error") => {
-                        "The service did not accept the key. Check it in Settings."
-                    }
-                    _ => "The service reported an error while answering.",
+            Some("error") => Line::Error(match v.pointer("/error/type").and_then(|t| t.as_str()) {
+                Some("overloaded_error") => fl!("api-busy"),
+                Some("rate_limit_error") => fl!("api-rate"),
+                Some("authentication_error" | "permission_error") => {
+                    settings_bound(fl!("api-key-refused"))
                 }
-                .into(),
-            ),
+                _ => fl!("api-error"),
+            }),
             _ => Line::Nothing,
         },
     }
@@ -348,13 +356,11 @@ fn failure_of(e: &ureq::Error) -> Failure {
 
 fn failure_message(f: &Failure, host: &str) -> String {
     match f {
-        Failure::NotFound => format!("Could not find {host}. Check the address and the network."),
-        Failure::Connect => {
-            format!("Could not connect to {host}. Check the address and the network.")
-        }
-        Failure::Timeout => format!("{host} stopped answering."),
-        Failure::Secure => format!("Could not make a secure connection to {host}."),
-        Failure::Other => format!("The request to {host} failed."),
+        Failure::NotFound => fl!("api-unknown-host", host = host),
+        Failure::Connect => fl!("api-no-connection", host = host),
+        Failure::Timeout => fl!("api-timeout", host = host),
+        Failure::Secure => fl!("api-insecure", host = host),
+        Failure::Other => fl!("api-request-failed", host = host),
     }
 }
 
@@ -525,7 +531,7 @@ fn find_key(
                     return None;
                 }
                 if start.elapsed() > wait {
-                    return Some(Err("Saved passwords did not answer. Try again.".into()));
+                    return Some(Err(fl!("keyring-silent")));
                 }
             }
             Err(RecvTimeoutError::Disconnected) => {
@@ -557,10 +563,10 @@ fn ask_within(
     let (url, host) = match (api.endpoint(), api.host()) {
         (Ok(u), Some(h)) => (u, h),
         (Err(e), _) => return fail(out, e),
-        _ => return fail(out, BAD_ADDRESS.into()),
+        _ => return fail(out, fl!("api-bad-address")),
     };
     if api.model.trim().is_empty() {
-        return fail(out, "No model name is set. Add one in Settings.".into());
+        return fail(out, settings_bound(fl!("api-no-model")));
     }
     let key = match find_key(keyring, &host, out, limits.keyring) {
         None => return,
@@ -588,7 +594,7 @@ fn ask_within(
                     return;
                 }
                 if last.elapsed() > limits.idle {
-                    return fail(out, format!("{host} stopped answering."));
+                    return fail(out, fl!("api-timeout", host = host));
                 }
                 continue;
             }
@@ -617,10 +623,7 @@ fn ask_within(
         return;
     }
     if status.is_none() || !driver.end() {
-        fail(
-            out,
-            "The service stopped before the answer was complete.".into(),
-        );
+        fail(out, fl!("api-incomplete"));
     }
 }
 

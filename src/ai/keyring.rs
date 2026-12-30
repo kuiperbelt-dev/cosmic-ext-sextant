@@ -66,13 +66,13 @@ impl KeyringError {
     pub fn message(&self) -> String {
         match self {
             KeyringError::Absent => {
-                "Saved passwords are not available, so the key can’t be read or saved.".into()
+                fl!("keyring-absent")
             }
-            KeyringError::Locked => "Saved passwords are locked. Unlock them, then try again.".into(),
+            KeyringError::Locked => fl!("keyring-locked"),
             KeyringError::NoDefault => {
-                "There is no place to save the key: this computer has no default keyring. Make one in Passwords and Keys.".into()
+                fl!("keyring-no-default")
             }
-            KeyringError::Failed(_) => "Saved passwords did not answer as expected. Try again.".into(),
+            KeyringError::Failed(_) => fl!("keyring-failed"),
         }
     }
 }

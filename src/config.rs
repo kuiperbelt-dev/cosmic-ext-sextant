@@ -284,24 +284,24 @@ impl Config {
     pub fn disabled(&self) -> Vec<ProviderId> {
         TOGGLEABLE
             .iter()
-            .map(|&(id, _)| id)
+            .copied()
             .filter(|&id| !self.provider_enabled(id))
             .collect()
     }
 }
 
-/// The providers the user can switch off, with their labels. Apps is not
-/// among them: a launcher with no apps is not one.
-pub const TOGGLEABLE: &[(ProviderId, &str)] = &[
-    (ProviderId::Windows, "Windows"),
-    (ProviderId::Files, "Files"),
-    (ProviderId::Contacts, "Contacts"),
-    (ProviderId::Calendar, "Calendar events"),
-    (ProviderId::Answers, "Answers"),
-    (ProviderId::Actions, "Actions and COSMIC Settings pages"),
-    (ProviderId::Web, "Web search"),
-    (ProviderId::Clipboard, "Clipboard history"),
-    (ProviderId::Ai, "Ask AI"),
+/// The providers the user can switch off. Apps is not among them: a launcher with no apps
+/// is not one.
+pub const TOGGLEABLE: &[ProviderId] = &[
+    ProviderId::Windows,
+    ProviderId::Files,
+    ProviderId::Contacts,
+    ProviderId::Calendar,
+    ProviderId::Answers,
+    ProviderId::Actions,
+    ProviderId::Web,
+    ProviderId::Clipboard,
+    ProviderId::Ai,
 ];
 
 /// The stored name of a provider; None for the ones that cannot be switched off.

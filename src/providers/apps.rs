@@ -212,7 +212,7 @@ impl Apps {
             icon: self.icons[i].clone(),
             score,
             kind: Kind::App,
-            date: None,
+            extra: Default::default(),
         }
     }
 
@@ -260,16 +260,16 @@ fn sized_icon(name: &str, size: u16) -> icon::Handle {
 }
 
 /// How an app was installed, from where its desktop entry lives.
-pub fn install_source(entry: &std::path::Path) -> &'static str {
+pub fn install_source(entry: &std::path::Path) -> String {
     let path = entry.to_string_lossy();
     if path.contains("/flatpak/") {
-        "Flatpak"
+        "Flatpak".to_string()
     } else if path.contains("/snapd/") {
-        "Snap"
+        "Snap".to_string()
     } else if path.starts_with("/usr/") {
-        "System package"
+        fl!("source-system")
     } else {
-        "Installed locally"
+        fl!("source-local")
     }
 }
 
@@ -330,7 +330,7 @@ impl Provider for Apps {
             .map(|(score, registered, i)| {
                 let mut item = self.item(i, score.0);
                 if registered == 0 && openers.has_default {
-                    item.subtitle = Some("Default app".to_string());
+                    item.subtitle = Some(word!("default-app"));
                 }
                 item
             })
@@ -410,7 +410,7 @@ impl Provider for Apps {
         Preview {
             icon: self.pane_icons[i].clone(),
             description: app.comment.clone(),
-            facts: vec![("Source".to_string(), install_source(&app.path).to_string())],
+            facts: vec![(fl!("fact-source"), install_source(&app.path))],
             ..Preview::default()
         }
     }

@@ -8,7 +8,7 @@ use cosmic::widget::icon;
 
 use crate::browser::{Browser, Places};
 
-use super::{Item, Kind, Outcome, Provider, ProviderId};
+use super::{Extra, Item, Kind, Outcome, Provider, ProviderId};
 
 /// (shortcut, site name, URL with `{}` where the encoded query goes).
 const SHORTCUTS: &[(&str, &str, &str)] = &[
@@ -55,7 +55,9 @@ const DEFAULT: (&str, &str) = ("Google", "https://www.google.com/search?q={}");
 /// Marks the key of a row the browser searches with its own engine; the text follows.
 const OWN_ENGINE: &str = "search:";
 /// The subtitle of a row whose browser is not named.
-pub const OPENS: &str = "Opens in your browser";
+pub fn opens() -> String {
+    word!("web-opens")
+}
 /// How old the knowledge of the default browser gets before it is read again.
 const STALE: Duration = Duration::from_secs(2);
 
@@ -142,16 +144,17 @@ impl Provider for Web {
         }
         let by_address =
             |(site, url): (&str, &str)| (site.to_string(), url.replace("{}", &encode(text)));
-        let (key, title, subtitle) = match (shortcut, &self.browser) {
+        let (key, title, head, subtitle) = match (shortcut, &self.browser) {
             (None, Some(browser)) => (
                 format!("{OWN_ENGINE}{text}"),
-                format!("Search the web for “{text}”"),
-                format!("Opens in {}", browser.name),
+                fl!("web-own-title", query = text),
+                fl!("web-own-head"),
+                fl!("web-opens-in", browser = browser.name),
             ),
             (shortcut, _) => {
                 let (site, key) = by_address(shortcut.unwrap_or(DEFAULT));
-                let title = format!("Search {site} for “{text}”");
-                (key, title, OPENS.to_string())
+                let title = fl!("web-site-title", site = site.as_str(), query = text);
+                (key, title, fl!("web-site-head", site = site), opens())
             }
         };
         vec![Item {
@@ -162,7 +165,10 @@ impl Provider for Web {
             icon: Some(self.icon.clone()),
             score: 0,
             kind: Kind::Web,
-            date: None,
+            extra: Extra::Web {
+                head,
+                quoted: fl!("quoted", text = text),
+            },
         }]
     }
 

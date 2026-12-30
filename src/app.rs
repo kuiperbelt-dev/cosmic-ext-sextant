@@ -191,11 +191,6 @@ fn ask_setup(query: &str, mode: Mode, can_answer: bool) -> Option<Item> {
         .then(crate::providers::actions::ask_setup_row)
 }
 
-/// Whether an AI error sends the user to Settings, which then gets a button under it.
-fn points_to_settings(error: &str) -> bool {
-    error.contains("in Settings")
-}
-
 /// Whether the line with Undo outlives the panel: a cleared history can still be taken
 /// back for a while after it closes.
 fn keeps_undo(notice: Option<&Notice>, deleted: &Held) -> bool {
@@ -1394,7 +1389,7 @@ impl Sextant {
                     && self
                         .results
                         .get(self.selected)
-                        .is_some_and(|i| layout::enter_hint(i) == Some("Open"));
+                        .is_some_and(|i| layout::enter_hint(i) == Some(layout::Enter::Open));
                 if !opens {
                     return Task::none();
                 }
@@ -1444,10 +1439,11 @@ impl Sextant {
                 }
             }
             Message::Activate
-                if self
-                    .ai
-                    .as_ref()
-                    .is_some_and(|a| a.error.as_deref().is_some_and(points_to_settings)) =>
+                if self.ai.as_ref().is_some_and(|a| {
+                    a.error
+                        .as_deref()
+                        .is_some_and(crate::ai::api::points_to_settings)
+                }) =>
             {
                 let open = crate::providers::actions::open_settings();
                 self.open(open)
@@ -2147,9 +2143,9 @@ impl Sextant {
         }
         let pal = view::Palette::current();
         let hint = if self.open_with.is_some() {
-            "Search apps…"
+            word!("search-apps-hint")
         } else {
-            "Search, or type ? for examples"
+            word!("search-hint")
         };
         let input = text_input::text_input(hint, &self.query)
             .padding([0, layout::input_pad_x()])
@@ -2183,10 +2179,10 @@ impl Sextant {
         let list = self.list_area();
         let notice = self.notice.as_ref().map(|n| match n {
             Notice::Removed => (self.deleted.label(), true),
-            Notice::SuperKey(true) => ("Super opens Sextant".to_string(), true),
-            Notice::SuperKey(false) => ("Super opens COSMIC Launcher".to_string(), true),
-            Notice::SuperKeyFailed => ("Could not change the Super key".to_string(), false),
-            Notice::TrashEmpty => ("The trash is empty".to_string(), false),
+            Notice::SuperKey(true) => (word!("super-opens-sextant"), true),
+            Notice::SuperKey(false) => (word!("super-opens-launcher"), true),
+            Notice::SuperKeyFailed => (word!("super-failed"), false),
+            Notice::TrashEmpty => (word!("trash-empty"), false),
         });
         let notice = notice.or_else(|| self.confirm.clone().map(|q| (q, false)));
         body = body.push(match &self.open_with {
@@ -2564,7 +2560,7 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
         Outcome::Copy(text) => cosmic::iced::clipboard::write(text),
         Outcome::Browse { argv, app_id, name } => cosmic::task::future(async move {
             let report = crate::watch::Report {
-                summary: format!("{name} didn't open"),
+                summary: fl!("did-not-open", name = name),
             };
             crate::launch::start(&argv, &app_id, report, token.as_deref()).await;
             Message::Done
@@ -2768,10 +2764,12 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
         (Some(e), true, _) => {
             let mut column = widget::Column::new()
                 .spacing(cosmic::theme::spacing().space_xs)
-                .push(widget::text::body(format!("Couldn’t get an answer: {e}")));
-            if points_to_settings(e) {
-                column = column
-                    .push(widget::button::suggested("Open Settings").on_press(Message::Activate));
+                .push(widget::text::body(fl!("ask-failed", error = e.as_str())));
+            if crate::ai::api::points_to_settings(e) {
+                column = column.push(
+                    widget::button::suggested(word!("ask-open-settings"))
+                        .on_press(Message::Activate),
+                );
             }
             column.into()
         }
@@ -2779,20 +2777,26 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
         (Some(e), false, _) => widget::Column::new()
             .spacing(cosmic::theme::spacing().space_xxs)
             .push(widget::text::body(ai.text.as_str()))
-            .push(widget::text::caption(format!("Stopped: {e}")))
+            .push(widget::text::caption(fl!(
+                "ask-stopped",
+                error = e.as_str()
+            )))
             .into(),
-        (None, true, false) => widget::text::body("Thinking…").into(),
-        (None, true, true) => widget::text::body("No answer came back.").into(),
+        (None, true, false) => widget::text::body(word!("ask-thinking")).into(),
+        (None, true, true) => widget::text::body(word!("ask-no-answer")).into(),
         (None, false, _) => widget::text::body(ai.text.as_str()).into(),
     };
     let hint = if ai.done && ai.error.is_none() {
-        "Enter copies the answer · Escape goes back"
+        word!("ask-hint-copy")
     } else {
-        "Escape goes back"
+        word!("ask-hint-back")
     };
     widget::Column::new()
         .spacing(cosmic::theme::spacing().space_xxs)
-        .push(widget::text::caption(format!("Asked: {}", ai.question)))
+        .push(widget::text::caption(fl!(
+            "ask-asked",
+            question = ai.question.as_str()
+        )))
         .push(
             widget::scrollable(widget::container(body).padding([
                 cosmic::theme::spacing().space_xxxs,
@@ -2909,7 +2913,7 @@ mod tests {
             icon: None,
             score: 0,
             kind,
-            date: None,
+            extra: Default::default(),
         }
     }
 

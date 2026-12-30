@@ -11,28 +11,27 @@ pub const CANCEL_KEY: &str = "trash:cancel";
 /// What the line over the two rows asks. `count` is None when it could not be found out.
 pub fn question(count: Option<usize>) -> String {
     match count {
-        Some(1) => "Delete 1 item for good?".to_string(),
-        Some(n) => format!("Delete {n} items for good?"),
-        None => "Delete everything in the trash for good?".to_string(),
+        Some(n) => fl!("confirm-count", count = n),
+        None => fl!("confirm-all"),
     }
 }
 
 /// Delete, then Cancel.
 pub fn rows() -> Vec<Item> {
     [
-        (DELETE_KEY, "Delete", "edit-delete"),
-        (CANCEL_KEY, "Cancel", "window-close"),
+        (DELETE_KEY, fl!("confirm-delete"), "edit-delete"),
+        (CANCEL_KEY, fl!("confirm-cancel"), "window-close"),
     ]
     .into_iter()
     .map(|(key, title, name)| Item {
         provider: ProviderId::Actions,
         key: key.to_string(),
-        title: title.to_string(),
+        title,
         subtitle: None,
         icon: Some(icon::from_name(name).size(32).handle()),
         score: 0,
         kind: Kind::Action,
-        date: None,
+        extra: Default::default(),
     })
     .collect()
 }

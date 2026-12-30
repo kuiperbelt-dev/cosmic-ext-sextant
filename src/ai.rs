@@ -27,6 +27,8 @@ use std::path::PathBuf;
 
 use tokio::sync::mpsc;
 
+use crate::providers::Extra;
+
 pub use group::stop_all;
 use process::Run;
 pub use tools::{Output, Tool};
@@ -132,36 +134,39 @@ impl Backend {
 
     /// The title of the Ask row for a question.
     pub fn row_title(&self, question: &str) -> String {
+        let name = self.label();
         match self {
             Backend::Ollama { .. } => {
-                format!("Ask {}, on this computer: “{question}”", self.label())
+                fl!("ask-title-local", name = name, question = question)
             }
-            Backend::Api(api) => format!(
-                "Ask {} at {}: “{question}”",
-                self.label(),
-                api.host().unwrap_or_else(|| "the service".to_string())
+            Backend::Api(api) => fl!(
+                "ask-title-at",
+                name = name,
+                host = service_name(api),
+                question = question
             ),
-            _ => format!("Ask {}: “{question}”", self.label()),
+            _ => fl!("ask-title", name = name, question = question),
+        }
+    }
+
+    /// The row's title without the question, for the narrow places.
+    pub fn row_head(&self) -> String {
+        let name = self.label();
+        match self {
+            Backend::Ollama { .. } => fl!("ask-head-local", name = name),
+            Backend::Api(api) => fl!("ask-head-at", name = name, host = service_name(api)),
+            _ => fl!("ask-head", name = name),
         }
     }
 
     pub fn row_subtitle(&self) -> String {
         match self {
-            Backend::Tool { tool, .. } => format!(
-                "Answers with {}; nothing is sent until you press Enter",
-                tool.program
-            ),
-            Backend::Ollama { .. } => {
-                "Runs on this computer; sent only when you press Enter".to_string()
+            Backend::Tool { tool, .. } => fl!("ask-answers-with", program = tool.program),
+            Backend::Ollama { .. } => fl!("ask-runs-here"),
+            Backend::Api(api) => fl!("ask-sent-to", host = service_name(api)),
+            Backend::Custom { template, .. } => {
+                fl!("ask-answers-with", program = template.program())
             }
-            Backend::Api(api) => format!(
-                "Sent to {} when you press Enter",
-                api.host().unwrap_or_else(|| "the service".to_string())
-            ),
-            Backend::Custom { template, .. } => format!(
-                "Answers with {}; nothing is sent until you press Enter",
-                template.program()
-            ),
         }
     }
 
@@ -170,7 +175,7 @@ impl Backend {
         match self {
             Backend::Tool { tool, .. } => tool.program.to_string(),
             Backend::Ollama { .. } => "ollama".to_string(),
-            Backend::Api(api) => api.host().unwrap_or_else(|| "the service".to_string()),
+            Backend::Api(api) => service_name(api),
             Backend::Custom { template, .. } => template.program().to_string(),
         }
     }
@@ -234,8 +239,7 @@ pub fn claude_error(line: &str) -> Option<String> {
     Some(
         v.get("result")
             .and_then(|r| r.as_str())
-            .unwrap_or("the request failed")
-            .to_string(),
+            .map_or_else(|| fl!("ask-request-failed"), str::to_string),
     )
 }
 
@@ -249,10 +253,9 @@ pub enum Event {
 /// What to say when a question could not be handed to a program.
 fn not_sent(e: &std::io::Error) -> String {
     match e.kind() {
-        std::io::ErrorKind::StorageFull => "The question could not be sent. The disk is full.",
-        _ => "The question could not be sent.",
+        std::io::ErrorKind::StorageFull => fl!("ask-disk-full"),
+        _ => fl!("ask-not-sent"),
     }
-    .into()
 }
 
 /// Runs one question and sends the answer as it arrives. Dropping the
@@ -293,9 +296,7 @@ pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
                 "Ask AI: the question could not be prepared: {:?}",
                 e.kind()
             );
-            let _ = out
-                .send(Event::Failed("The question could not be sent.".into()))
-                .await;
+            let _ = out.send(Event::Failed(fl!("ask-not-sent"))).await;
         }
     }
 }
@@ -314,6 +315,11 @@ pub fn program_exists(program: &str) -> bool {
     std::env::split_paths(&path).any(|d| tools::is_executable(&d.join(program)))
 }
 
+/// The service's host, or words for one that has none.
+fn service_name(api: &api::Api) -> String {
+    api.host().unwrap_or_else(|| fl!("ask-the-service"))
+}
+
 /// Asks a short test question and says in plain words what came of it. Used
 /// by Settings for a command the user wrote.
 pub async fn try_answer(backend: Backend, wait: std::time::Duration) -> String {
@@ -322,7 +328,7 @@ pub async fn try_answer(backend: Backend, wait: std::time::Duration) -> String {
         if let Err(e) = custom::program_path(&program) {
             return e;
         }
-        return format!("{program} is not installed, or needs its full path.");
+        return fl!("try-missing", program = program);
     }
     let (tx, mut rx) = mpsc::channel(64);
     let task = tokio::spawn(ask(backend, "Reply with the single word OK.".into(), tx));
@@ -340,20 +346,19 @@ pub async fn try_answer(backend: Backend, wait: std::time::Duration) -> String {
     .await;
     task.abort();
     match outcome {
-        Err(_) => format!(
-            "No answer: {program} did not finish within {} seconds.",
-            wait.as_secs()
+        Err(_) => fl!(
+            "try-timeout",
+            program = program,
+            seconds = wait.as_secs().to_string()
         ),
-        Ok(Some(e)) => format!("No answer: {e}"),
+        Ok(Some(e)) => fl!("try-error", error = e),
         Ok(None) if text.trim().is_empty() => {
-            format!("No answer: {program} ran but printed nothing.")
+            fl!("try-nothing", program = program)
         }
         Ok(None) => {
             let first = text.trim().lines().next().unwrap_or("");
-            format!(
-                "Works: {program} answered “{}”",
-                first.chars().take(60).collect::<String>()
-            )
+            let answer: String = first.chars().take(60).collect();
+            fl!("try-works", program = program, answer = answer)
         }
     }
 }
@@ -403,11 +408,14 @@ impl crate::providers::Provider for AskRow {
             provider: crate::providers::ProviderId::Ai,
             key: format!("ask:{q}"),
             title: backend.row_title(q),
+            extra: Extra::Web {
+                head: backend.row_head(),
+                quoted: fl!("quoted", text = q),
+            },
             subtitle: Some(backend.row_subtitle()),
             icon: Some(self.icon.clone()),
             score: 0,
             kind: crate::providers::Kind::Ask,
-            date: None,
         }]
     }
 

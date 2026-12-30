@@ -81,16 +81,16 @@ pub fn targets(listed: &Program, now: &[Program], all: &[Proc]) -> Vec<(i32, u64
 }
 
 /// The card for a program still there after quit.
-pub fn card(name: &str, open_windows: usize, asked: bool) -> (String, &'static str) {
+pub fn card(name: &str, open_windows: usize, asked: bool) -> (String, String) {
     if open_windows > 0 {
-        return (format!("{name} is still open"), "Click to show it");
+        return (fl!("card-still-open", name = name), fl!("card-click"));
     }
-    let what = if asked {
-        "is still running"
+    let summary = if asked {
+        fl!("card-still-running", name = name)
     } else {
-        "was not asked to quit"
+        fl!("card-not-asked", name = name)
     };
-    (format!("{name} {what}"), "Force quit loses unsaved work.")
+    (summary, fl!("card-loses"))
 }
 
 fn hold(processes: &[(i32, u64)]) -> Vec<Held> {
@@ -196,7 +196,7 @@ fn quit(listed: &Program, reader: &Reader) {
     let until = Instant::now() + notify::ANSWERED_FOR;
     // The popup may draw no button, so a click leads somewhere too: to the window that may
     // be asking, or to a row in the launcher that forces what was held here.
-    let force = notify::ask(&summary, body, "Force quit", || {
+    let force = notify::ask(&summary, &body, &fl!("force-quit-button"), || {
         if windows.open_among(&app_ids) > 0 {
             windows.show(&app_ids);
             return true;
@@ -230,7 +230,7 @@ fn force_quit(listed: &Program, windows: &windows::Handle) {
     }
     if refused || !wait_for(KILL_WAIT, || held.iter().all(|p| !p.running())) {
         cosmic_ext_log::error!("force-quit-failed", "A program could not be forced to quit");
-        notify::say(&format!("Could not force quit {}", listed.name), "");
+        notify::say(&fl!("force-quit-failed", name = listed.name.clone()), "");
     }
 }
 

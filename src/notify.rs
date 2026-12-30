@@ -58,7 +58,12 @@ fn ask_on(
     // owner nor an instant answer is missed.
     let changes = zbus::blocking::fdo::DBusProxy::new(conn)?.receive_name_owner_changed()?;
     let signals = notifications(conn)?.receive_all_signals()?;
-    let id = post(conn, summary, body, vec!["default", "Show", ACTION, action])?;
+    let id = post(
+        conn,
+        summary,
+        body,
+        vec!["default", &fl!("notify-show"), ACTION, action],
+    )?;
     // Card numbers belong to one run of the service: only its owner's signals count.
     let owner = superkey::name_owner(conn)?;
     let (tx, rx) = mpsc::channel();

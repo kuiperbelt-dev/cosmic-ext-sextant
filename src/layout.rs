@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use cosmic::cosmic_theme::Spacing;
 use sextant_answers::connector;
 
-use crate::providers::{Item, Kind};
+use crate::providers::{Extra, Item, Kind};
 
 /// The theme's spacing, read each time so that a change of density takes effect.
 fn space() -> Spacing {
@@ -267,21 +267,21 @@ pub enum Section {
 }
 
 impl Section {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Section::Apps => "Apps",
-            Section::Windows => "Windows",
-            Section::Actions => "Actions",
-            Section::Files => "Files",
-            Section::Clipboard => "Clipboard",
-            Section::People => "People",
-            Section::Events => "Events",
-            Section::Commands => "Commands",
-            Section::Quit => "Quit",
-            Section::ForceQuit => "Force quit",
-            Section::Web => "Web",
-            Section::Examples => "Examples",
-            Section::FromApp(name) => name,
+            Section::Apps => word!("section-apps"),
+            Section::Windows => word!("section-windows"),
+            Section::Actions => word!("section-actions"),
+            Section::Files => word!("section-files"),
+            Section::Clipboard => word!("section-clipboard"),
+            Section::People => word!("section-people"),
+            Section::Events => word!("section-events"),
+            Section::Commands => word!("section-commands"),
+            Section::Quit => word!("section-quit"),
+            Section::ForceQuit => word!("section-force-quit"),
+            Section::Web => word!("section-web"),
+            Section::Examples => word!("section-examples"),
+            Section::FromApp(name) => name.to_string(),
         }
     }
 }
@@ -291,10 +291,18 @@ impl Section {
 pub fn files_heading(listed: usize, found: usize, most: usize) -> String {
     let label = Section::Files.label();
     if found <= listed || listed == 0 {
-        return label.to_string();
+        return label;
     }
-    let plus = if found >= most { "+" } else { "" };
-    format!("{label} · {listed} of {found}{plus}")
+    if found >= most {
+        fl!(
+            "files-some-or-more",
+            label = label,
+            listed = listed,
+            found = found
+        )
+    } else {
+        fl!("files-some", label = label, listed = listed, found = found)
+    }
 }
 
 /// The section a row is listed under; answers stand alone, first.
@@ -333,27 +341,59 @@ pub fn group(items: Vec<Item>) -> Vec<Item> {
     groups.into_iter().flat_map(|(_, rows)| rows).collect()
 }
 
+/// What Enter does, as the hint and the pane name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Enter {
+    Open,
+    Copy,
+    Switch,
+    Run,
+    Quit,
+    ForceQuit,
+    Search,
+    Ask,
+    Try,
+    Write,
+}
+
+impl Enter {
+    pub fn label(self) -> String {
+        match self {
+            Enter::Open => word!("enter-open"),
+            Enter::Copy => word!("enter-copy"),
+            Enter::Switch => word!("enter-switch"),
+            Enter::Run => word!("enter-run"),
+            Enter::Quit => word!("enter-quit"),
+            Enter::ForceQuit => word!("enter-force-quit"),
+            Enter::Search => word!("enter-search"),
+            Enter::Ask => word!("enter-ask"),
+            Enter::Try => word!("enter-try"),
+            Enter::Write => word!("enter-write"),
+        }
+    }
+}
+
 /// What Enter does with a row, for the hint at its right edge. None for rows
 /// Enter does nothing on.
-pub fn enter_hint(item: &Item) -> Option<&'static str> {
+pub fn enter_hint(item: &Item) -> Option<Enter> {
     if item.key.starts_with("hint:") && item.key != crate::accounts::SIGN_IN_KEY {
         return None;
     }
     if item.key == crate::providers::actions::ASK_SETUP_KEY {
-        return Some("Open");
+        return Some(Enter::Open);
     }
     Some(match item.kind {
-        Kind::App | Kind::File | Kind::Path | Kind::Event => "Open",
-        Kind::Answer | Kind::Clip | Kind::Contact => "Copy",
-        Kind::Window => "Switch",
-        Kind::Action | Kind::Command => "Run",
-        Kind::Quit => "Quit",
-        Kind::ForceQuit => "Force quit",
-        Kind::Web => "Search",
-        Kind::Ask => "Ask",
-        Kind::Example => "Try",
-        Kind::Search => "Search",
-        Kind::FromApp(_) => "Open",
+        Kind::App | Kind::File | Kind::Path | Kind::Event => Enter::Open,
+        Kind::Answer | Kind::Clip | Kind::Contact => Enter::Copy,
+        Kind::Window => Enter::Switch,
+        Kind::Action | Kind::Command => Enter::Run,
+        Kind::Quit => Enter::Quit,
+        Kind::ForceQuit => Enter::ForceQuit,
+        Kind::Web => Enter::Search,
+        Kind::Ask => Enter::Ask,
+        Kind::Example => Enter::Try,
+        Kind::Search => Enter::Search,
+        Kind::FromApp(_) => Enter::Open,
     })
 }
 
@@ -369,24 +409,22 @@ pub fn answer_size(chars: usize) -> f32 {
 /// The subtitle of a Web or Ask row. An Ask row says nothing has been sent.
 pub fn web_subtitle(kind: Kind, quoted: &str, opens_in: Option<&str>) -> String {
     match (kind, opens_in) {
-        (Kind::Ask, _) => format!("{quoted} · sent only when you press Enter"),
+        (Kind::Ask, _) => fl!("web-ask-note", quoted = quoted),
         // Last, so a long query cuts it off rather than itself.
-        (_, Some(opens)) if opens != crate::providers::web::OPENS => format!("{quoted} · {opens}"),
+        (_, Some(opens)) if opens != crate::providers::web::opens() => {
+            format!("{quoted} · {opens}")
+        }
         _ => quoted.to_string(),
     }
 }
 
-/// A Web or Ask row's title split into a short title and the quoted query:
-/// `Search Google for “fire”` becomes `Search Google` and `“fire”`.
-pub fn short_web(title: &str) -> Option<(&str, &str)> {
-    let at = title.find('“')?;
-    let head = title[..at].trim_end();
-    let head = head
-        .strip_suffix(':')
-        .or_else(|| head.strip_suffix(" for"))
-        .unwrap_or(head)
-        .trim_end();
-    (!head.is_empty()).then(|| (head, &title[at..]))
+/// A Web or Ask row's short title and its quoted query, for the narrow places: of "Search
+/// Google for “fire”", `Search Google` and `“fire”`.
+pub fn short_web(item: &Item) -> Option<(&str, &str)> {
+    match &item.extra {
+        Extra::Web { head, quoted } => Some((head, quoted)),
+        _ => None,
+    }
 }
 
 /// The line above an answer's value: the question's left side, as in
@@ -398,11 +436,11 @@ pub fn question_lead(query: &str) -> String {
 }
 
 /// What kind of answer a query without a detail line gets.
-pub fn answer_label(query: &str) -> &'static str {
+pub fn answer_label(query: &str) -> String {
     if connector(query).is_some() {
-        "Unit conversion"
+        word!("answer-conversion")
     } else {
-        "Calculation"
+        word!("answer-calculation")
     }
 }
 
@@ -553,7 +591,7 @@ pub fn file_picture_size(w: u32, h: u32) -> (u32, u32) {
 /// One line of the pane's action list: what a key does with the selected row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaneAction {
-    pub label: &'static str,
+    pub label: String,
     pub keys: String,
     pub does: RowKey,
 }
@@ -586,10 +624,10 @@ pub fn wheel_rows(carried: f32, lines: f32) -> (i32, f32) {
 /// that previews a file, or `None` when the previewer is not installed.
 pub fn pane_actions(
     item: &Item,
-    enter: Option<&'static str>,
+    enter: Option<Enter>,
     preview_key: Option<&str>,
 ) -> Vec<PaneAction> {
-    let act = |label, keys: &str, does| PaneAction {
+    let act = |label: String, keys: &str, does| PaneAction {
         label,
         does,
         keys: keys.to_string(),
@@ -597,27 +635,29 @@ pub fn pane_actions(
     let Some(primary) = enter.or_else(|| enter_hint(item)) else {
         return Vec::new();
     };
-    let mut out = vec![act(primary, "↵", RowKey::Activate)];
+    let mut out = vec![act(primary.label(), "↵", RowKey::Activate)];
     if item.kind == Kind::Search {
-        out.push(act("Remove from list", "Delete", RowKey::Delete));
+        out.push(act(fl!("pane-remove-from-list"), "Delete", RowKey::Delete));
     }
     if crate::providers::paths::is_file_row(item) {
-        out.push(act("Open folder", "Ctrl+Enter", RowKey::Reveal));
-        out.push(act("Open with…", "Ctrl+Shift+O", RowKey::OpenWith));
+        out.push(act(fl!("pane-open-folder"), "Ctrl+Enter", RowKey::Reveal));
+        out.push(act(fl!("pane-open-with"), "Ctrl+Shift+O", RowKey::OpenWith));
         if let Some(key) = preview_key {
-            out.push(act("Preview", key, RowKey::Preview));
+            out.push(act(fl!("pane-preview"), key, RowKey::Preview));
         }
     }
     match item.kind {
-        Kind::Contact if primary != "Copy" => out.push(act("Copy", "Ctrl+Enter", RowKey::Reveal)),
+        Kind::Contact if primary != Enter::Copy => {
+            out.push(act(Enter::Copy.label(), "Ctrl+Enter", RowKey::Reveal))
+        }
         Kind::Clip => {
-            out.push(act("Pin or unpin", "Ctrl+Shift+P", RowKey::Pin));
-            out.push(act("Delete", "Ctrl+D", RowKey::Delete));
+            out.push(act(fl!("pane-pin"), "Ctrl+Shift+P", RowKey::Pin));
+            out.push(act(fl!("pane-delete"), "Ctrl+D", RowKey::Delete));
         }
         Kind::Command => {
-            out.push(act("Run without a terminal", "Shift+Enter", RowKey::Quiet));
+            out.push(act(fl!("pane-run-quietly"), "Shift+Enter", RowKey::Quiet));
             if crate::providers::commands::is_past(item) {
-                out.push(act("Remove", "Ctrl+D", RowKey::Delete));
+                out.push(act(fl!("pane-remove"), "Ctrl+D", RowKey::Delete));
             }
         }
         _ => {}

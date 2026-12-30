@@ -37,7 +37,7 @@ pub async fn app(exec: &str, id: &str, in_terminal: bool, token: Option<&str>) {
         return;
     };
     let name = if id == crate::providers::programs::table::COMMAND_UNIT {
-        "The terminal".to_string()
+        fl!("the-terminal")
     } else {
         Places::from_env()
             .entry(id)
@@ -51,7 +51,7 @@ pub async fn app(exec: &str, id: &str, in_terminal: bool, token: Option<&str>) {
 }
 
 fn did_not_open(name: &str) -> String {
-    format!("{name} didn't open")
+    fl!("did-not-open", name = name)
 }
 
 /// Runs `argv` as it is: a system action, a program's own page, emptying the trash.
@@ -69,10 +69,10 @@ pub async fn run(argv: &[String], token: Option<&str>) {
         .file_name()
         .map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
     let summary = match program.as_str() {
-        "gio" => "Couldn't empty the trash".to_string(),
-        "cosmic-settings" => did_not_open("Settings"),
-        "cosmic-files" => did_not_open("Files"),
-        _ if argv.get(1).is_some_and(|a| a == "settings") => did_not_open("Settings"),
+        "gio" => fl!("trash-failed"),
+        "cosmic-settings" => did_not_open(&fl!("name-settings")),
+        "cosmic-files" => did_not_open(&fl!("name-files")),
+        _ if argv.get(1).is_some_and(|a| a == "settings") => did_not_open(&fl!("name-settings")),
         other => did_not_open(other),
     };
     let report = Report { summary };
@@ -117,13 +117,13 @@ fn scheme(target: &str) -> Option<&str> {
 
 fn could_not_open(target: &str) -> String {
     match scheme(target) {
-        Some("http" | "https") => "Couldn't open the link".to_string(),
-        Some("mailto") => "Couldn't open a new email".to_string(),
+        Some("http" | "https") => fl!("link-failed"),
+        Some("mailto") => fl!("mail-failed"),
         _ => {
             let name = Path::new(target)
                 .file_name()
                 .map_or_else(|| target.into(), |n| n.to_string_lossy());
-            format!("Couldn't open {name}")
+            fl!("open-failed", name = name.into_owned())
         }
     }
 }

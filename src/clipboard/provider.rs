@@ -11,7 +11,7 @@ use super::kit::mime::Content;
 use super::kit::store::{self, Entry, now_ms};
 use super::kit::watch::{self, Cmd, Handle, Shared};
 use crate::fuzzy::Fuzzy;
-use crate::providers::{Item, Kind, Outcome, Preview, Provider, ProviderId};
+use crate::providers::{Extra, Item, Kind, Outcome, Preview, Provider, ProviderId};
 use crate::thumbnails::within_cap;
 
 /// Rows returned for a query.
@@ -183,7 +183,10 @@ impl Clipboard {
             }
             if let Some(q) = &q {
                 let hay = match e.content {
-                    Content::Image => format!("{} {IMAGE_WORDS}", e.preview),
+                    // Its name as shown finds it too.
+                    Content::Image => {
+                        format!("{} {IMAGE_WORDS} {}", e.preview, word!("clip-image"))
+                    }
                     _ => e.preview.clone(),
                 };
                 if self.fuzzy.score(q, &hay).is_none() {
@@ -236,7 +239,7 @@ impl Provider for Clipboard {
             title,
             description: item.subtitle.clone(),
             body: lines,
-            facts: vec![("Type".to_string(), media_type(&e.mime).to_string())],
+            facts: vec![(fl!("fact-type"), media_type(&e.mime).to_string())],
             // An image over the decode cap gets no picture, so no box is reserved for it.
             picture_source: (e.content == Content::Image
                 && e.image_size().is_none_or(|(w, h)| within_cap(w, h)))
@@ -292,27 +295,30 @@ fn id_of(key: &str) -> Option<u64> {
     key.strip_prefix("clip:")?.parse().ok()
 }
 
-/// How a pinned entry's subtitle starts.
-const PINNED: &str = "Pinned · ";
-
 /// Whether a clipboard row is pinned, and the same row with that flipped, for
 /// showing a pin at once while the watcher stores it.
 pub fn is_pinned(item: &Item) -> bool {
-    item.subtitle
-        .as_deref()
-        .is_some_and(|s| s.starts_with(PINNED))
+    matches!(item.extra, Extra::Clip { pinned: true, .. })
 }
 
 pub fn with_pin(item: &Item, pinned: bool) -> Item {
-    let rest = item.subtitle.as_deref().unwrap_or("");
-    let rest = rest.strip_prefix(PINNED).unwrap_or(rest);
+    let rest = match &item.extra {
+        Extra::Clip { rest, .. } => rest.clone(),
+        _ => item.subtitle.clone().unwrap_or_default(),
+    };
     Item {
-        subtitle: Some(if pinned {
-            format!("{PINNED}{rest}")
-        } else {
-            rest.to_string()
-        }),
+        subtitle: Some(pin_note(pinned, &rest)),
+        extra: Extra::Clip { pinned, rest },
         ..item.clone()
+    }
+}
+
+/// A row's second line, marked when the entry is pinned.
+fn pin_note(pinned: bool, rest: &str) -> String {
+    if pinned {
+        fl!("clip-pinned", rest = rest)
+    } else {
+        rest.to_string()
     }
 }
 
@@ -322,36 +328,31 @@ fn item(e: &Entry, score: u32, now: i64) -> Item {
         Content::Image => ("image-x-generic", format_bytes(e.size)),
         Content::Files => ("folder", files_note(e)),
     };
-    let pinned = if e.pinned { PINNED } else { "" };
+    let rest = fl!("clip-note", when = ago(now, e.time), what = kind_note);
     Item {
         provider: ProviderId::Clipboard,
         key: format!("clip:{}", e.id),
         title: title(e),
-        subtitle: Some(format!("{pinned}Copied {} · {kind_note}", ago(now, e.time))),
+        subtitle: Some(pin_note(e.pinned, &rest)),
         icon: Some(icon::from_name(icon_name).size(32).handle()),
         score,
         kind: Kind::Clip,
-        date: None,
+        extra: Extra::Clip {
+            pinned: e.pinned,
+            rest,
+        },
     }
 }
 
 fn lines_note(e: &Entry) -> String {
     match e.lines {
-        0 | 1 => plural(e.chars, "character"),
-        n => plural(n, "line"),
+        0 | 1 => fl!("clip-characters", count = e.chars),
+        n => fl!("clip-lines", count = n),
     }
 }
 
 fn files_note(e: &Entry) -> String {
-    plural(uris(&e.preview).count() as u32, "file")
-}
-
-fn plural(n: u32, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
+    fl!("clip-files", count = uris(&e.preview).count())
 }
 
 pub fn format_bytes(n: u64) -> String {
@@ -366,10 +367,10 @@ pub fn format_bytes(n: u64) -> String {
 pub fn ago(now: i64, then: i64) -> String {
     let secs = ((now - then) / 1000).max(0);
     match secs {
-        0..=59 => "just now".to_string(),
-        60..=3599 => format!("{} min ago", secs / 60),
-        3600..=86_399 => format!("{} h ago", secs / 3600),
-        _ => format!("{} d ago", secs / 86_400),
+        0..=59 => word!("ago-now"),
+        60..=3599 => fl!("ago-minutes", count = (secs / 60).to_string()),
+        3600..=86_399 => fl!("ago-hours", count = (secs / 3600).to_string()),
+        _ => fl!("ago-days", count = (secs / 86_400).to_string()),
     }
 }
 
@@ -409,7 +410,16 @@ fn percent_decode(s: &str) -> String {
 /// a mark when there is more.
 fn title(e: &Entry) -> String {
     let (first, more) = match e.content {
-        Content::Image => return e.preview.clone(),
+        Content::Image => {
+            return match e.image_size() {
+                Some((width, height)) => fl!(
+                    "clip-image-size",
+                    width = width.to_string(),
+                    height = height.to_string()
+                ),
+                None => word!("clip-image"),
+            };
+        }
         Content::Text => (
             e.preview
                 .lines()
@@ -429,7 +439,7 @@ fn title(e: &Entry) -> String {
             (
                 path,
                 if n > 1 {
-                    format!(" +{} more", n - 1)
+                    format!(" {}", fl!("clip-more", count = (n - 1).to_string()))
                 } else {
                     String::new()
                 },

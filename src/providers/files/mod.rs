@@ -11,6 +11,7 @@ pub mod index;
 pub mod listing;
 pub mod recent;
 
+use crate::providers::Extra;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -142,8 +143,8 @@ fn newest_first(
 /// A change time as a file row shows it.
 fn date_label(changed: NaiveDate, today: NaiveDate) -> String {
     match (today - changed).num_days() {
-        0 => "Today".to_string(),
-        1 => "Yesterday".to_string(),
+        0 => word!("date-today"),
+        1 => word!("date-yesterday"),
         _ if changed.year() == today.year() => changed.format("%b %-d").to_string(),
         _ => changed.format("%b %-d, %Y").to_string(),
     }
@@ -168,7 +169,7 @@ fn item(hit: Hit, home: &Path) -> Item {
         title: hit.name,
         score: hit.score,
         kind: Kind::File,
-        date: None,
+        extra: Default::default(),
     }
 }
 
@@ -347,7 +348,7 @@ fn rows(hits: Vec<Hit>) -> Vec<Item> {
         .map(|h| {
             let date = row_date(&h.path);
             Item {
-                date,
+                extra: date.map_or_else(Default::default, Extra::Changed),
                 ..item(h, &home)
             }
         })
@@ -452,7 +453,10 @@ fn recent_items(
                 !recent::under_any(d, remote) && recent::is_project(d)
             });
             Some(Recent {
-                item: Item { date, ..row },
+                item: Item {
+                    extra: date.map_or_else(Default::default, Extra::Changed),
+                    ..row
+                },
                 clutter,
             })
         })
@@ -546,16 +550,13 @@ pub fn metadata_facts(path: &Path) -> Vec<(String, String)> {
         return Vec::new();
     };
     let mut facts = vec![if meta.is_dir() {
-        ("Kind".to_string(), "Folder".to_string())
+        (fl!("fact-kind"), fl!("fact-folder"))
     } else {
-        (
-            "Size".to_string(),
-            crate::clipboard::format_bytes(meta.len()),
-        )
+        (fl!("fact-size"), crate::clipboard::format_bytes(meta.len()))
     }];
     // The same words as the date in the file's row.
     if let Some(changed) = row_date(path) {
-        facts.push(("Modified".to_string(), changed));
+        facts.push((fl!("fact-modified"), changed));
     }
     facts
 }
@@ -616,7 +617,7 @@ mod tests {
             icon: None,
             score: 1,
             kind: Kind::File,
-            date: None,
+            extra: Default::default(),
         }
     }
 

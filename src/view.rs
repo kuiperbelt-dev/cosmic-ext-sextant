@@ -16,7 +16,7 @@ use cosmic::{Element, Theme};
 use crate::app::Message;
 use crate::engine::Mode;
 use crate::layout::{self, Entry, RowKey, Section};
-use crate::providers::{Item, Kind, Preview};
+use crate::providers::{Extra, Item, Kind, Preview};
 use crate::thumb_image::Thumb;
 
 /// Alpha of the accent behind the selected row.
@@ -574,7 +574,8 @@ pub fn empty_list<'a>(pal: Palette, text: Option<String>, turn_on: bool) -> Elem
         column = column.push(widget::text::body(text).class(text_color(pal.muted)));
     }
     if turn_on {
-        column = column.push(widget::button::suggested("Turn on").on_press(Message::Activate));
+        column =
+            column.push(widget::button::suggested(word!("turn-on")).on_press(Message::Activate));
     }
     widget::container(column)
         .width(Length::Fill)
@@ -601,7 +602,7 @@ pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Me
             .push(text_button(
                 pal.accent,
                 pal.accent,
-                widget::text::caption("Undo").into(),
+                widget::text::caption(word!("undo")).into(),
                 Length::Shrink,
                 Message::Undo,
             ));
@@ -618,9 +619,9 @@ pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Me
 /// or that no app matches.
 pub fn open_with_line<'a>(pal: Palette, file: &str, found: bool) -> Element<'a, Message> {
     let text = if found {
-        format!("Open {file} with")
+        fl!("open-with-title", file = file)
     } else {
-        format!("No matching app opens {file}")
+        fl!("open-with-none", file = file)
     };
     let line = widget::Row::new()
         .spacing(layout::chip_gap())
@@ -633,7 +634,7 @@ pub fn open_with_line<'a>(pal: Palette, file: &str, found: bool) -> Element<'a, 
         .push(text_button(
             pal.faint,
             pal.accent,
-            widget::text::caption("Esc goes back").into(),
+            widget::text::caption(word!("escape-back")).into(),
             Length::Shrink,
             Message::Escape,
         ));
@@ -665,7 +666,7 @@ pub fn list<'a>(
     for entry in layout::lines_drawn(entries, top, height) {
         column = column.push(match *entry {
             Entry::Header(Section::Files) => header(pal, files_heading),
-            Entry::Header(section) => header(pal, section.label()),
+            Entry::Header(section) => header(pal, &section.label()),
             Entry::Row(i) => {
                 let item = &results[i];
                 let thumb = thumbs.get(&item.key).and_then(Option::as_ref);
@@ -747,7 +748,7 @@ fn row<'a>(
         (None, Some(h)) => widget::icon(h.clone()).size(size).into(),
         (None, None) => widget::Space::new().width(size).height(size).into(),
     };
-    let (title, subtitle) = match layout::short_web(&item.title).filter(|_| small) {
+    let (title, subtitle) = match layout::short_web(item).filter(|_| small) {
         Some((name, quoted)) => (
             name,
             Some(layout::web_subtitle(
@@ -776,11 +777,11 @@ fn row<'a>(
                 .align_x(Alignment::Center),
         )
         .push(text);
-    if let Some(date) = &item.date {
+    if let Extra::Changed(date) = &item.extra {
         line = line.push(widget::text::caption(date.clone()).class(text_color(pal.muted)));
     }
     if selected && let Some(hint) = layout::enter_hint(item) {
-        line = line.push(hint_text(pal, hint));
+        line = line.push(hint_text(pal, &hint.label()));
     }
     selectable(pal, line.into(), selected)
 }
@@ -792,7 +793,7 @@ fn one_line<'a>(text: widget::Text<'a, Theme>) -> widget::Text<'a, Theme> {
 }
 
 fn hint_text<'a>(pal: Palette, hint: &str) -> Element<'a, Message> {
-    widget::text::caption(format!("↵ {hint}"))
+    widget::text::caption(fl!("enter-hint", action = hint))
         .class(text_color(pal.accent))
         .into()
 }
@@ -843,7 +844,7 @@ fn selectable<'a>(
 fn answer_note(item: &Item, query: &str) -> String {
     item.subtitle
         .clone()
-        .unwrap_or_else(|| layout::answer_label(query).to_string())
+        .unwrap_or_else(|| layout::answer_label(query))
 }
 
 /// The preview pane for the row it was last filled for; blank before the
@@ -940,7 +941,7 @@ fn item_pane<'a>(
     preview_key: Option<&'a str>,
     height: u32,
 ) -> Element<'a, Message> {
-    let (title, description) = match layout::short_web(&item.title) {
+    let (title, description) = match layout::short_web(item) {
         Some((name, quoted)) if matches!(item.kind, Kind::Web | Kind::Ask) => {
             (name, Some(quoted.to_string()))
         }
@@ -1030,10 +1031,7 @@ fn item_pane<'a>(
         column = column.push(pane_text(d, pal.muted));
     }
     if item.kind == Kind::Ask {
-        column = column.push(pane_text(
-            "Nothing is sent until you press Enter.",
-            pal.muted,
-        ));
+        column = column.push(pane_text(word!("ask-nothing-sent"), pal.muted));
     }
     column
         .push(pane_rest(pal, item, preview, preview_key, show_facts))

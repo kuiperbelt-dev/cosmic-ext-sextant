@@ -23,12 +23,10 @@ impl Template {
     /// Splits `text` into words, with single and double quotes and backslashes
     /// as in a shell, but nothing else: no variables, globs or pipes.
     pub fn parse(text: &str) -> Result<Template, String> {
-        let words = shlex::split(text).ok_or("A quotation mark is missing.")?;
+        let words = shlex::split(text).ok_or_else(|| fl!("custom-quote"))?;
         match words.first() {
-            None => Err("Type a program to run.".into()),
-            Some(p) if p.contains(PROMPT) || p.contains(MODEL) => {
-                Err("Put the program’s name first, not {prompt}.".into())
-            }
+            None => Err(fl!("custom-empty")),
+            Some(p) if p.contains(PROMPT) || p.contains(MODEL) => Err(fl!("custom-prompt-first")),
             Some(_) => Ok(Template { words }),
         }
     }
@@ -76,7 +74,7 @@ pub fn program_path(program: &str) -> Result<String, String> {
         ));
     }
     if program.contains('/') && !program.starts_with('/') {
-        return Err(format!("Use the full path of {program}, starting with /."));
+        return Err(fl!("custom-full-path", program = program));
     }
     Ok(program.to_string())
 }
@@ -140,7 +138,7 @@ mod tests {
             t.command("q", None).argv,
             ["my-ai", "--system", "be brief, please", "q"]
         );
-        assert_eq!(Template::parse("   "), Err("Type a program to run.".into()));
+        assert_eq!(Template::parse("   "), Err(fl!("custom-empty")));
         assert_eq!(
             Template::parse("ai 'oops"),
             Err("A quotation mark is missing.".into())

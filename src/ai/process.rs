@@ -134,10 +134,7 @@ impl Answer<'_> {
 
     async fn too_long(&mut self) -> Flow {
         self.failed = true;
-        let _ = self
-            .out
-            .send(Event::Failed("The answer was too long.".into()))
-            .await;
+        let _ = self.out.send(Event::Failed(fl!("ask-too-long"))).await;
         Flow::Stop
     }
 }
@@ -145,11 +142,11 @@ impl Answer<'_> {
 /// The message for a command that could not start.
 fn start_error(name: &str, e: &std::io::Error) -> String {
     match e.raw_os_error() {
-        Some(libc::E2BIG) => format!("The question is too long for {name}."),
+        Some(libc::E2BIG) => fl!("ask-question-too-long", name = name),
         _ if e.kind() == std::io::ErrorKind::InvalidInput => {
-            format!("The question has a character {name} cannot take.")
+            fl!("ask-bad-character", name = name)
         }
-        _ => format!("could not start {name}: {e}"),
+        _ => fl!("ask-could-not-start", name = name, error = e.to_string()),
     }
 }
 
@@ -258,7 +255,7 @@ pub async fn run_process(run: Run, dir: Workdir, out: mpsc::Sender<Event>) {
                     "Ask AI: the tool ended with an error, code {:?}",
                     status.as_ref().ok().and_then(|s| s.code())
                 );
-                format!("{} stopped with an error.", run.name)
+                fl!("ask-tool-error", name = run.name.clone())
             } else {
                 answer.last_error
             };

@@ -1,7 +1,7 @@
 use super::super::fake_api::{Reply, serve};
 use super::super::keyring::MemoryKeyring;
 use super::*;
-use crate::ai::stream::CUT_NOTE;
+use crate::ai::stream::cut_note;
 
 fn api(kind: Kind, address: &str) -> Api {
     Api {
@@ -306,7 +306,7 @@ fn an_answer_cut_at_the_length_limit_says_so() {
         got,
         [
             Event::Text("Half".into()),
-            Event::Text(CUT_NOTE.into()),
+            Event::Text(cut_note()),
             Event::Finished
         ]
     );
@@ -323,7 +323,7 @@ fn an_answer_cut_at_the_length_limit_says_so() {
         got,
         [
             Event::Text("Half".into()),
-            Event::Text(CUT_NOTE.into()),
+            Event::Text(cut_note()),
             Event::Finished
         ]
     );

@@ -138,7 +138,7 @@ impl Provider for Contacts {
                 icon: Some(self.icon.clone()),
                 score,
                 kind: Kind::Contact,
-                date: None,
+                extra: Default::default(),
             })
             .collect()
     }
@@ -171,15 +171,15 @@ impl Provider for Contacts {
         };
         let mut facts = Vec::new();
         for e in &c.emails {
-            facts.push(("Email".to_string(), e.clone()));
+            facts.push((fl!("fact-email"), e.clone()));
         }
         for p in &c.phones {
-            facts.push(("Phone".to_string(), p.clone()));
+            facts.push((fl!("fact-phone"), p.clone()));
         }
         Preview {
             description: (!c.org.is_empty()).then(|| c.org.clone()),
             facts,
-            enter: (!c.emails.is_empty()).then_some("Write email"),
+            enter: (!c.emails.is_empty()).then_some(crate::layout::Enter::Write),
             ..Preview::default()
         }
     }

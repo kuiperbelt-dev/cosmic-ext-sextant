@@ -113,7 +113,7 @@ impl Sextant {
         let open = cosmic::task::future(async move {
             if app_search::open(bus, &app, &id, &terms).await.is_err() {
                 cosmic_ext_log::warning!("app-search-open-failed", "An app did not open a result");
-                let summary = app_search::text::did_not_open(app.name);
+                let summary = fl!("did-not-open", name = app.name);
                 let _ = tokio::task::spawn_blocking(move || crate::notify::say(&summary, "")).await;
             }
             Message::Done

@@ -205,11 +205,11 @@ impl Provider for Windows {
                 provider: ProviderId::Windows,
                 key: format!("window:{}", w.id),
                 title: w.title.clone(),
-                subtitle: Some(format!("{} · open window", w.app)),
+                subtitle: Some(fl!("window-note", app = w.app.clone())),
                 icon: w.icon.clone(),
                 score,
                 kind: Kind::Window,
-                date: None,
+                extra: Default::default(),
             });
         }
         items
@@ -336,7 +336,7 @@ pub fn resolve_app(apps: &[App], app_id: &str) -> (String, Option<icon::Handle>)
         });
     match found {
         Some(a) => (a.name.clone(), a.icon.as_deref().map(apps::icon_handle)),
-        None if app_id.is_empty() => (String::from("Window"), None),
+        None if app_id.is_empty() => (word!("window-name"), None),
         None => (app_id.to_string(), Some(apps::icon_handle(app_id))),
     }
 }

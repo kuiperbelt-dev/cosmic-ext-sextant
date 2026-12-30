@@ -73,9 +73,9 @@ impl Held {
     pub fn label(&self) -> String {
         let n = self.clips.len() + self.commands.len() + self.searches.len();
         match (self.cleared, n) {
-            (true, _) => "History cleared".to_string(),
-            (false, 1) => "Deleted".to_string(),
-            (false, n) => format!("{n} deleted"),
+            (true, _) => fl!("removed-history"),
+            (false, 1) => fl!("removed-one"),
+            (false, n) => fl!("removed-many", count = n),
         }
     }
 
@@ -110,7 +110,7 @@ mod tests {
             icon: None,
             score: 0,
             kind,
-            date: None,
+            extra: Default::default(),
         }
     }
 

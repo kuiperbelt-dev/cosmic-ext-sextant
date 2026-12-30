@@ -79,8 +79,20 @@ pub struct Item {
     /// Match quality from the provider; the engine adds frecency.
     pub score: u32,
     pub kind: Kind,
+    pub extra: Extra,
+}
+
+/// What a row holds beyond the words shown on it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Extra {
+    #[default]
+    None,
     /// When a file was last changed, as its row shows it.
-    pub date: Option<String>,
+    Changed(String),
+    /// A web or AI row's short title and quoted query.
+    Web { head: String, quoted: String },
+    /// A clipboard row's pin, and its second line without the pin's mark.
+    Clip { pinned: bool, rest: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,7 +162,7 @@ pub struct Preview {
     /// Label and value pairs at the bottom.
     pub facts: Vec<(String, String)>,
     /// What Enter does, when the row's kind alone doesn't say.
-    pub enter: Option<&'static str>,
+    pub enter: Option<crate::layout::Enter>,
 }
 
 pub trait Provider {

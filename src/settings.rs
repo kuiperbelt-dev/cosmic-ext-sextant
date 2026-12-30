@@ -23,7 +23,6 @@ use crate::providers::ProviderId;
 use crate::providers::app_search::{self, Searchable};
 use crate::superkey;
 
-const TITLE: &str = "Sextant Settings";
 const NAME: &str = "Sextant";
 /// The page's widest.
 const PAGE_WIDTH: f32 = 800.0;
@@ -152,13 +151,13 @@ fn about() -> About {
         .icon(widget::icon::from_name(ICON))
         .version(env!("CARGO_PKG_VERSION"))
         .author("Preston Brown")
-        .comments("Keyboard launcher for the COSMIC™ desktop")
+        .comments(word!("about-comment"))
         .license("GPL-3.0-or-later")
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
-            ("Source code", REPOSITORY.to_owned()),
+            (word!("about-source"), REPOSITORY.to_owned()),
             (
-                "Send feedback",
+                word!("about-feedback"),
                 concat!(
                     "https://kuiperbelt.dev/feedback/#sextant-",
                     env!("CARGO_PKG_VERSION")
@@ -171,8 +170,8 @@ fn about() -> About {
 /// The grayed text in the empty Model box: worded so it cannot be mistaken for a saved value.
 fn model_hint(default: Option<&str>) -> String {
     match default {
-        Some(model) => format!("Default: {model}"),
-        None => "Optional".to_string(),
+        Some(model) => fl!("settings-model-default", model = model),
+        None => word!("settings-optional"),
     }
 }
 
@@ -189,35 +188,48 @@ pub fn run(open_about: bool) -> Result<(), Box<dyn std::error::Error>> {
 pub fn tool_options(found: &Found, current: &AiTool) -> Vec<(AiTool, String)> {
     // What Automatic would pick: a known tool, else a local model.
     let auto = if found.tools.is_empty() && found.models.is_empty() {
-        "Automatic: none found"
+        word!("tool-auto-none")
     } else {
-        "Automatic (first installed)"
+        word!("tool-auto")
     };
-    let mut v = vec![(AiTool::Auto, auto.to_string())];
+    let mut v = vec![(AiTool::Auto, auto)];
     for &t in &found.tools {
         v.push((AiTool::of(t), t.label.to_string()));
     }
     if !found.models.is_empty() {
-        v.push((AiTool::Ollama, "Ollama (on this computer)".to_string()));
+        v.push((AiTool::Ollama, word!("tool-ollama")));
     }
-    v.push((
-        AiTool::Api,
-        "An online service, with your own key".to_string(),
-    ));
-    v.push((AiTool::Custom, "Another command".to_string()));
-    v.push((AiTool::Off, "Off".to_string()));
+    v.push((AiTool::Api, word!("tool-api")));
+    v.push((AiTool::Custom, word!("tool-custom")));
+    v.push((AiTool::Off, word!("tool-off")));
     if !v
         .iter()
         .any(|(t, _)| t.normalized() == current.normalized())
     {
         let name = match current.tool_id().and_then(crate::ai::Tool::by_id) {
-            Some(t) => format!("{} (not installed)", t.label),
-            None if *current == AiTool::Ollama => "Ollama (not running)".to_string(),
-            None => "Unknown tool".to_string(),
+            Some(t) => fl!("tool-not-installed", name = t.label),
+            None if *current == AiTool::Ollama => word!("tool-ollama-not-running"),
+            None => word!("tool-unknown"),
         };
         v.push((current.clone(), name));
     }
     v
+}
+
+/// The name of a switch under Results.
+fn kind_label(id: ProviderId) -> String {
+    match id {
+        ProviderId::Windows => word!("kind-windows"),
+        ProviderId::Files => word!("kind-files"),
+        ProviderId::Contacts => word!("kind-contacts"),
+        ProviderId::Calendar => word!("kind-calendar"),
+        ProviderId::Answers => word!("kind-answers"),
+        ProviderId::Actions => word!("kind-actions"),
+        ProviderId::Web => word!("kind-web"),
+        ProviderId::Clipboard => word!("kind-clipboard"),
+        ProviderId::Ai => word!("kind-ai"),
+        _ => unreachable!("only the kinds in TOGGLEABLE have a switch"),
+    }
 }
 
 /// The Ollama models' names for the dropdown.
@@ -242,9 +254,8 @@ pub fn keep_options(current: u32) -> Vec<u32> {
 
 fn keep_label(days: u32) -> String {
     match days {
-        0 => "Forever".to_string(),
-        1 => "1 day".to_string(),
-        n => format!("{n} days"),
+        0 => word!("keep-forever"),
+        n => fl!("keep-days", count = n),
     }
 }
 
@@ -256,9 +267,10 @@ pub async fn check_version(program: &str) -> String {
         .kill_on_drop(true)
         .output();
     match tokio::time::timeout(CHECK_TIMEOUT, child).await {
-        Err(_) => format!(
-            "{program} did not answer within {} s",
-            CHECK_TIMEOUT.as_secs()
+        Err(_) => fl!(
+            "check-silent",
+            program = program,
+            seconds = CHECK_TIMEOUT.as_secs().to_string()
         ),
         Ok(Err(e)) => {
             cosmic_ext_log::error!(
@@ -266,15 +278,16 @@ pub async fn check_version(program: &str) -> String {
                 "A program could not be run: {:?}",
                 e.kind()
             );
-            format!("{program} could not be started.")
+            fl!("check-not-started", program = program)
         }
         Ok(Ok(out)) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout);
             let line = text.lines().next().unwrap_or("").trim();
-            format!(
-                "{program}: {}",
-                if line.is_empty() { "works" } else { line }
-            )
+            if line.is_empty() {
+                fl!("check-works", program = program)
+            } else {
+                fl!("check-says", program = program, line = line)
+            }
         }
         Ok(Ok(out)) => {
             cosmic_ext_log::error!(
@@ -282,7 +295,7 @@ pub async fn check_version(program: &str) -> String {
                 "A program ended with {}",
                 out.status
             );
-            format!("{program} stopped with an error.")
+            fl!("check-stopped", program = program)
         }
     }
 }
@@ -293,11 +306,11 @@ pub async fn check(config: Config, found: Found) -> String {
         return match config.ai_tool {
             AiTool::Custom => match crate::ai::custom::Template::parse(&config.ai_custom_command) {
                 Err(e) => e,
-                Ok(_) => "No AI tool is selected or installed.".to_string(),
+                Ok(_) => word!("check-no-tool"),
             },
-            AiTool::Ollama => "Ollama is not running on this computer, or has no models.".into(),
-            AiTool::Api => "Set the model first.".into(),
-            _ => "No AI tool is selected or installed.".to_string(),
+            AiTool::Ollama => word!("check-no-ollama"),
+            AiTool::Api => word!("check-no-model"),
+            _ => word!("check-no-tool"),
         };
     };
     match backend {
@@ -307,11 +320,11 @@ pub async fn check(config: Config, found: Found) -> String {
                 .await
                 .unwrap_or(0);
             match n {
-                0 => "Ollama is not running on this computer, or has no models.".into(),
-                n => format!(
-                    "Ollama is running with {n} model{}; using {}",
-                    if n == 1 { "" } else { "s" },
-                    ollama::short_name(&model)
+                0 => word!("check-no-ollama"),
+                n => fl!(
+                    "check-ollama",
+                    count = n,
+                    model = ollama::short_name(&model)
                 ),
             }
         }
@@ -328,7 +341,7 @@ fn not_running(e: &std::io::Error) -> String {
         "Sextant did not answer the settings window: {:?}",
         e.kind()
     );
-    "Sextant is not running. Open it, then try again.".into()
+    word!("not-running")
 }
 
 /// Tells the running service to empty the clipboard history (pinned stay), or to keep it.
@@ -369,19 +382,19 @@ impl Settings {
         let kinds: Vec<String> = Kind::ALL.iter().map(|k| k.label().to_string()).collect();
         ai = ai
             .add(settings::item(
-                "API",
+                word!("api-row"),
                 widget::dropdown(kinds, kind_at, Message::ApiKind),
             ))
             .add(settings::item(
-                "Address",
+                word!("address-row"),
                 widget::text_input(spec.kind.address_hint(), &self.config.ai_api_address)
                     .on_input(Message::ApiAddress)
                     .on_submit(|_| Message::LookForKey)
                     .width(FIELD_WIDTH),
             ))
             .add(settings::item(
-                "Model",
-                widget::text_input("Model name", &self.config.ai_api_model)
+                word!("model-row"),
+                widget::text_input(word!("model-name-hint"), &self.config.ai_api_model)
                     .on_input(Message::ApiModel)
                     .width(FIELD_WIDTH),
             ));
@@ -396,10 +409,10 @@ impl Settings {
             .as_ref()
             .filter(|(of, _)| host.as_deref() == Some(of.as_str()))
             .map(|(_, s)| s);
-        let item = settings::item::builder("API key");
+        let item = settings::item::builder(word!("key-row"));
         if self.adding_key {
             let field = widget::secure_input(
-                "Paste the key",
+                word!("key-hint"),
                 self.key_text.as_str(),
                 Some(Message::KeyShown),
                 !self.key_shown,
@@ -408,7 +421,7 @@ impl Settings {
             .on_input(Message::KeyText)
             .on_submit(|_| Message::SaveKey)
             .width(FIELD_WIDTH);
-            let save = widget::button::suggested("Save")
+            let save = widget::button::suggested(word!("save"))
                 .on_press_maybe(Key::new(&self.key_text).map(|_| Message::SaveKey));
             return item
                 .control(
@@ -420,17 +433,25 @@ impl Settings {
                 )
                 .into();
         }
-        let add = |label| widget::button::standard(label).on_press(Message::AddKey);
+        let add = |label: String| widget::button::standard(label).on_press(Message::AddKey);
         let (item, says, button) = match stored {
             Some(Stored::Saved) => (
                 item,
-                "Saved",
-                widget::button::standard("Remove").on_press(Message::RemoveKey),
+                word!("key-saved"),
+                widget::button::standard(word!("remove")).on_press(Message::RemoveKey),
             ),
-            Some(Stored::Empty) => (item, "None", add("Add…")),
-            Some(Stored::Failed(why)) => (item.description(why.as_str()), "", add("Add…")),
+            Some(Stored::Empty) => (item, word!("key-none"), add(word!("add"))),
+            Some(Stored::Failed(why)) => (
+                item.description(why.as_str()),
+                String::new(),
+                add(word!("add")),
+            ),
             // Not asked yet, or no usable address to ask about.
-            None => (item, "None", widget::button::standard("Add…")),
+            None => (
+                item,
+                word!("key-none"),
+                widget::button::standard(word!("add")),
+            ),
         };
         item.control(
             widget::row::with_capacity(2)
@@ -461,7 +482,7 @@ impl Settings {
             // A keyring waiting on a person must not leave the row waiting forever.
             let done = match tokio::time::timeout(KEYRING_WAIT, call).await {
                 Ok(Ok(done)) => done,
-                _ => late("Saved passwords did not answer. Try again.".to_string()),
+                _ => late(word!("keyring-silent")),
             };
             answer(host, done)
         })
@@ -494,9 +515,13 @@ impl Settings {
     }
 
     /// A toast with Undo, which `undo` makes the message of.
-    fn say_undoable(&mut self, text: &str, undo: fn(widget::ToastId) -> Message) -> Task<Message> {
+    fn say_undoable(
+        &mut self,
+        text: String,
+        undo: fn(widget::ToastId) -> Message,
+    ) -> Task<Message> {
         let toast = widget::Toast::new(text)
-            .action("Undo".to_string(), undo)
+            .action(word!("undo"), undo)
             .duration(TOAST_FOR);
         self.toasts.push(toast).map(cosmic::Action::App)
     }
@@ -525,7 +550,7 @@ impl Application for Settings {
     }
 
     fn init(mut core: Core, open_about: bool) -> (Self, Task<Message>) {
-        core.set_header_title(TITLE.to_string());
+        core.set_header_title(word!("settings-title"));
         let mut app = Settings {
             core,
             opening: Default::default(),
@@ -553,7 +578,7 @@ impl Application for Settings {
         app.core.set_show_context(open_about);
         app.refresh_labels();
         let title = match app.core.main_window_id() {
-            Some(id) => app.set_window_title(TITLE.to_string(), id),
+            Some(id) => app.set_window_title(word!("settings-title"), id),
             None => Task::none(),
         };
         let probe = cosmic::task::future(async { Message::Found(Found::probe().await) });
@@ -676,7 +701,7 @@ impl Application for Settings {
                 self.key_stored = Some((host.clone(), Stored::Empty));
                 if let Some(key) = key {
                     self.removed_key = Some((host, key));
-                    return self.say_undoable("API key removed", Message::UndoRemoveKey);
+                    return self.say_undoable(word!("key-removed"), Message::UndoRemoveKey);
                 }
             }
             Message::KeyRemoved(host, Err(why)) => {
@@ -700,7 +725,7 @@ impl Application for Settings {
                 self.refresh_labels();
             }
             Message::Check => {
-                self.check = Some("Checking…".into());
+                self.check = Some(word!("checking"));
                 let (config, found) = (self.config.clone(), self.found.clone());
                 return cosmic::task::future(async move {
                     Message::Checked(check(config, found).await)
@@ -718,8 +743,8 @@ impl Application for Settings {
                     // A toast saying it is off would be wrong now.
                     self.toasts = widget::Toasts::new(Message::CloseToast);
                 } else {
-                    let toast = widget::Toast::new("Clipboard history is off")
-                        .action("Delete old copies".to_string(), Message::DeleteCopies)
+                    let toast = widget::Toast::new(word!("history-off"))
+                        .action(word!("delete-old-copies"), Message::DeleteCopies)
                         .duration(OFFER_FOR);
                     return self.toasts.push(toast).map(cosmic::Action::App);
                 }
@@ -729,7 +754,7 @@ impl Application for Settings {
                 match send(Command::DeleteCopies) {
                     Ok(()) => {
                         self.cleared = None;
-                        return self.say_undoable("Old copies deleted", Message::UndoClear);
+                        return self.say_undoable(word!("old-copies-deleted"), Message::UndoClear);
                     }
                     Err(e) => self.cleared = Some(not_running(&e)),
                 }
@@ -743,7 +768,7 @@ impl Application for Settings {
             Message::ClearHistory => match send(Command::ClearClipboard) {
                 Ok(()) => {
                     self.cleared = None;
-                    return self.say_undoable("History cleared", Message::UndoClear);
+                    return self.say_undoable(word!("history-cleared"), Message::UndoClear);
                 }
                 Err(e) => self.cleared = Some(not_running(&e)),
             },
@@ -758,7 +783,7 @@ impl Application for Settings {
             Message::Forget => match send(Command::Forget) {
                 Ok(()) => {
                     self.cleared = None;
-                    return self.say_undoable("Cleared", Message::UndoForget);
+                    return self.say_undoable(word!("cleared"), Message::UndoForget);
                 }
                 Err(e) => self.cleared = Some(not_running(&e)),
             },
@@ -849,10 +874,12 @@ impl Application for Settings {
             Some(Backend::Tool { tool, .. }) => tool.default_model,
             _ => None,
         });
-        let mut ai = settings::section().title("AI").add(settings::item(
-            "Answers from",
-            widget::dropdown(self.tool_labels.clone(), tool_at, Message::Tool),
-        ));
+        let mut ai = settings::section()
+            .title(word!("ai-section"))
+            .add(settings::item(
+                word!("answers-from"),
+                widget::dropdown(self.tool_labels.clone(), tool_at, Message::Tool),
+            ));
         if self.config.ai_tool == AiTool::Ollama {
             let at = self
                 .found
@@ -861,8 +888,8 @@ impl Application for Settings {
                 .position(|m| *m == self.config.ai_ollama_model)
                 .or(Some(0).filter(|_| !self.found.models.is_empty()));
             ai = ai.add(
-                settings::item::builder("Model")
-                    .description("Models on this computer only.")
+                settings::item::builder(word!("model-row"))
+                    .description(word!("models-local"))
                     .control(widget::dropdown(
                         model_labels(&self.found),
                         at,
@@ -875,17 +902,17 @@ impl Application for Settings {
             if self.config.ai_tool == AiTool::Custom {
                 ai = ai
                     .add(settings::item(
-                        "Name",
-                        widget::text_input("Shown as “Ask NAME”", &self.config.ai_custom_name)
+                        word!("name-row"),
+                        widget::text_input(word!("custom-name-hint"), &self.config.ai_custom_name)
                             .on_input(Message::CustomName)
                             .width(FIELD_WIDTH),
                     ))
                     .add(
-                        settings::item::builder("Command")
-                            .description("Example: llm -m {model} {prompt}")
+                        settings::item::builder(word!("command-row"))
+                            .description(word!("command-example"))
                             .control(
                                 widget::text_input(
-                                    "program --flag {prompt}",
+                                    word!("command-hint"),
                                     &self.config.ai_custom_command,
                                 )
                                 .on_input(Message::CustomCommand)
@@ -895,7 +922,7 @@ impl Application for Settings {
             }
             if self.config.model_key(&self.found).is_some() {
                 ai = ai.add(settings::item(
-                    "Model",
+                    word!("model-row"),
                     widget::text_input(default_model, self.config.model_text(&self.found))
                         .on_input(Message::Model)
                         .width(FIELD_WIDTH),
@@ -904,60 +931,62 @@ impl Application for Settings {
         }
         // What Check said takes the title's place, so nothing below moves.
         if self.config.ai_tool != AiTool::Off {
-            let says = self.check.as_deref().unwrap_or("Check the tool runs");
-            ai = ai.add(
-                settings::item::builder(says)
-                    .control(widget::button::standard("Check").on_press(Message::Check)),
-            );
+            let says = self.check.clone().unwrap_or_else(|| word!("check-idle"));
+            ai =
+                ai.add(settings::item::builder(says).control(
+                    widget::button::standard(word!("check-button")).on_press(Message::Check),
+                ));
         }
 
         let keep_at = keep_options(self.config.clipboard_keep_days)
             .iter()
             .position(|&d| d == self.config.clipboard_keep_days);
         let mut clipboard = settings::section()
-            .title("Clipboard")
-            .add(settings::item::builder("Clipboard history").toggler(
+            .title(word!("clipboard-section"))
+            .add(settings::item::builder(word!("clipboard-history")).toggler(
                 self.config.clipboard_enabled
                     && self.config.provider_enabled(ProviderId::Clipboard),
                 Message::Recording,
             ))
             .add(settings::item(
-                "Keep for",
+                word!("keep-for"),
                 widget::dropdown(self.keep_labels.clone(), keep_at, Message::Keep),
             ))
             .add(
-                settings::item::builder("Clear history")
-                    .description("Copies and commands run with >.")
-                    .control(widget::button::standard("Clear").on_press(Message::ClearHistory)),
+                settings::item::builder(word!("clear-history"))
+                    .description(word!("clear-history-note"))
+                    .control(
+                        widget::button::standard(word!("clear")).on_press(Message::ClearHistory),
+                    ),
             );
         if let Some(line) = &self.cleared {
             clipboard = clipboard.add(widget::text::caption(line.clone()));
         }
 
         let start = settings::section()
-            .title("Before you type")
+            .title(word!("before-section"))
             .add(
-                settings::item::builder("Suggestions before you type")
+                settings::item::builder(word!("suggestions"))
                     .toggler(self.config.suggestions, Message::Suggestions),
             )
             .add(
-                settings::item::builder("Leave out temporary and build files")
+                settings::item::builder(word!("hide-clutter"))
                     .toggler(self.config.hide_clutter, Message::HideClutter),
             )
             .add(
-                settings::item::builder("What Sextant remembers")
-                    .description("Searches and what you picked.")
-                    .control(widget::button::standard("Clear").on_press(Message::Forget)),
+                settings::item::builder(word!("remembers"))
+                    .description(word!("remembers-note"))
+                    .control(widget::button::standard(word!("clear")).on_press(Message::Forget)),
             );
 
-        let mut results = settings::section().title("Results");
+        let mut results = settings::section().title(word!("results-section"));
         // The clipboard and Ask AI have their switches above.
-        for &(id, label) in TOGGLEABLE
+        for &id in TOGGLEABLE
             .iter()
-            .filter(|(id, _)| !matches!(id, ProviderId::Clipboard | ProviderId::Ai))
+            .filter(|id| !matches!(id, ProviderId::Clipboard | ProviderId::Ai))
         {
             results = results.add(
-                settings::item::builder(label)
+                settings::item::builder(kind_label(id))
                     .toggler(self.config.provider_enabled(id), move |on| {
                         Message::Provider(id, on)
                     }),
@@ -965,8 +994,8 @@ impl Application for Settings {
         }
 
         let mut in_apps = settings::section()
-            .title(app_search::text::SETTINGS_TITLE)
-            .add(widget::text::caption(app_search::text::SETTINGS_NOTE));
+            .title(word!("apps-search-title"))
+            .add(widget::text::caption(word!("apps-search-note")));
         for app in &self.searchable {
             let on = app.on(&self.config.apps_on, &self.config.apps_off);
             let id = app.id.clone();
@@ -978,19 +1007,15 @@ impl Application for Settings {
 
         let ours = self.super_state == superkey::State::Ours;
         let unreadable = self.super_state == superkey::State::Unreadable;
-        let mut row = settings::item::builder("Super key opens Sextant");
+        let mut row = settings::item::builder(word!("super-row"));
         if unreadable {
-            row = row.description(
-                "Sextant can’t change this key. Set it in COSMIC Settings, under Keyboard.",
-            );
+            row = row.description(word!("super-unreadable"));
         }
         let mut key = settings::section()
-            .title("Opening Sextant")
+            .title(word!("opening-section"))
             .add(row.toggler_maybe(ours, (!unreadable).then_some(Message::SuperKey)));
         if self.super_error.is_some() {
-            key = key.add(widget::text::caption(
-                "The key could not be changed. Set it in COSMIC Settings, under Keyboard.",
-            ));
+            key = key.add(widget::text::caption(word!("super-error")));
         }
 
         let mut sections = vec![
@@ -1043,7 +1068,7 @@ fn key_field() -> widget::Id {
 fn about_entry<'a>() -> Element<'a, Message> {
     settings::section()
         .add(
-            widget::list::button(widget::text::body(format!("About {NAME}…")))
+            widget::list::button(widget::text::body(fl!("about-row", name = NAME)))
                 .on_press(Message::ToggleAbout),
         )
         .into()

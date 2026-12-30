@@ -13,6 +13,8 @@
 
 #[macro_use]
 mod say;
+#[macro_use]
+mod fl;
 mod accounts;
 mod activation;
 mod ai;

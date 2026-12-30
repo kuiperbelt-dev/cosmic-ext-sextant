@@ -7,6 +7,7 @@ use chrono::{DateTime, FixedOffset, LocalResult, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 
 use crate::Answer;
+use crate::Detail;
 
 const ZONE_TAB: &str = include_str!("../data/zone1970.tab");
 const COUNTRY_TAB: &str = include_str!("../data/iso3166.tab");
@@ -407,7 +408,7 @@ fn render(instant: DateTime<Utc>, dest: &Place) -> Answer {
     };
     Answer {
         value: clock,
-        detail: Some(format!("{day} · {place}")),
+        detail: Some(Detail::Text(format!("{day} · {place}"))),
     }
 }
 
@@ -427,7 +428,9 @@ mod tests {
     fn check(query: &str, value: &str, detail_start: &str) {
         let a = ask(query).unwrap_or_else(|| panic!("no answer for {query:?}"));
         assert_eq!(a.value, value, "{query:?}");
-        let d = a.detail.unwrap();
+        let Some(Detail::Text(d)) = a.detail else {
+            panic!("no detail for {query:?}")
+        };
         assert!(
             d.starts_with(detail_start),
             "{query:?}: {d:?} should start with {detail_start:?}"
@@ -467,7 +470,7 @@ mod tests {
         let summer: DateTime<Utc> = "2026-07-01T12:00:00Z".parse().unwrap();
         let a = time_answer("time in london", summer, Tz::America__New_York).unwrap();
         assert_eq!(a.value, "13:00");
-        assert!(a.detail.unwrap().ends_with("London (BST)"));
+        assert!(matches!(a.detail, Some(Detail::Text(d)) if d.ends_with("London (BST)")));
     }
 
     #[test]
