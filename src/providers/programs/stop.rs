@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::Reader;
 use super::proc::{self, Held};
 use super::table::{self, Desk, Me, Proc, Program};
-use crate::ipc::{self, log};
+use crate::ipc;
 use crate::notify;
 use crate::providers::{apps, windows};
 
@@ -143,7 +143,11 @@ pub fn start(force: bool, program: Program, reader: Reader) {
             }
         });
     if let Err(e) = spawned {
-        log(&format!("cannot start stopping a program: {e}"));
+        cosmic_ext_log::error!(
+            "quit-program-failed",
+            "A program could not be stopped: no thread: {:?}",
+            e.kind()
+        );
     }
 }
 
@@ -163,7 +167,11 @@ fn quit(listed: &Program, reader: &Reader) {
         Plan::Terminate => {
             for p in &held {
                 if let Err(e) = p.signal(libc::SIGTERM) {
-                    log(&format!("cannot ask a program to quit: {e}"));
+                    cosmic_ext_log::error!(
+                        "quit-program-failed",
+                        "A program could not be asked to quit: {:?}",
+                        e.kind()
+                    );
                 }
             }
         }
@@ -179,7 +187,10 @@ fn quit(listed: &Program, reader: &Reader) {
     if gone {
         return;
     }
-    log("a program is still running after quit");
+    cosmic_ext_log::debug!(
+        "program-still-running",
+        "a program is still running after quit"
+    );
     let asked = plan != Plan::Offer;
     let (summary, body) = card(&listed.name, windows.open_among(&app_ids), asked);
     let until = Instant::now() + notify::ANSWERED_FOR;
@@ -195,7 +206,11 @@ fn quit(listed: &Program, reader: &Reader) {
             sent_us: ipc::now_us(),
         };
         if let Err(e) = ipc::tell(offered) {
-            log(&format!("cannot show the launcher: {e}"));
+            cosmic_ext_log::warning!(
+                "show-failed",
+                "The launcher could not be shown: {:?}",
+                e.kind()
+            );
         }
         false
     });
@@ -214,7 +229,7 @@ fn force_quit(listed: &Program, windows: &windows::Handle) {
         refused |= p.signal(libc::SIGKILL).is_err() && p.running();
     }
     if refused || !wait_for(KILL_WAIT, || held.iter().all(|p| !p.running())) {
-        log("force quit failed");
+        cosmic_ext_log::error!("force-quit-failed", "A program could not be forced to quit");
         notify::say(&format!("Could not force quit {}", listed.name), "");
     }
 }

@@ -26,6 +26,7 @@ pub struct Row<'a, M> {
     lead: Option<Element<'a, M>>,
     name: String,
     trail: Option<Element<'a, M>>,
+    wraps: bool,
     open: bool,
     id: Option<widget::Id>,
     on_press: M,
@@ -37,6 +38,7 @@ pub fn row<'a, M: Clone + 'static>(name: impl Into<String>, on_press: M) -> Row<
         lead: None,
         name: name.into(),
         trail: None,
+        wraps: false,
         open: false,
         id: None,
         on_press,
@@ -91,6 +93,12 @@ impl<'a, M: Clone + 'static> Row<'a, M> {
         self
     }
 
+    /// A name too long for one line wraps, and the row grows to hold all of it.
+    pub fn wraps(mut self) -> Self {
+        self.wraps = true;
+        self
+    }
+
     /// The row whose place is shown.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
@@ -113,16 +121,29 @@ impl<'a, M: Clone + 'static> Row<'a, M> {
 impl<'a, M: Clone + 'static> From<Row<'a, M>> for Element<'a, M> {
     fn from(r: Row<'a, M>) -> Self {
         let sp = theme::spacing();
-        let name = text::body(r.name)
-            .wrapping(Wrapping::None)
-            .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
-            .width(Length::Fill);
+        let name = text::body(r.name).width(Length::Fill);
+        let name = if r.wraps {
+            name.wrapping(Wrapping::WordOrGlyph)
+        } else {
+            name.wrapping(Wrapping::None)
+                .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
+        };
         let line = widget::row::with_capacity(3)
             .spacing(sp.space_xxs)
             .align_y(Alignment::Center)
             .push_maybe(r.lead)
             .push(name)
             .push_maybe(r.trail);
+        // A row that can grow is held to the height of the others by a strut beside its content.
+        let line: Element<'a, M> = if r.wraps {
+            widget::row::with_capacity(2)
+                .align_y(Alignment::Center)
+                .push(widget::space::vertical().height(ROW_H))
+                .push(container(line).padding([sp.space_xxxs, 0]))
+                .into()
+        } else {
+            line.into()
+        };
         let open = r.open;
         let focus = Rc::new(Cell::new(false));
         let space = Space {
@@ -138,13 +159,22 @@ impl<'a, M: Clone + 'static> From<Row<'a, M>> for Element<'a, M> {
             })
         };
         // A plain container would give its content the theme's text color in place of the button's.
-        let line = container(line)
-            .center_y(Length::Fill)
-            .class(theme::Container::custom(|_| container::Style::default()));
+        let height = if r.wraps {
+            Length::Shrink
+        } else {
+            Length::Fixed(ROW_H)
+        };
+        let line = container(line);
+        let line = if r.wraps {
+            line
+        } else {
+            line.center_y(Length::Fill)
+        };
+        let line = line.class(theme::Container::custom(|_| container::Style::default()));
         let b = button::custom(line)
             .padding([0, sp.space_s])
             .width(Length::Fill)
-            .height(Length::Fixed(ROW_H))
+            .height(height)
             .class(theme::Button::Custom {
                 active: style(open, open.then_some(0.2)),
                 disabled: Box::new(move |t| look(t, open, false, None)),
@@ -204,9 +234,22 @@ pub fn panel<'a, M: 'static>(
     width: Length,
     over: bool,
 ) -> Element<'a, M> {
+    panel_under(None, rows, foot, width, over)
+}
+
+/// A [`panel`] with `head` above the rows, which stays when they scroll.
+pub fn panel_under<'a, M: 'static>(
+    head: Option<Element<'a, M>>,
+    rows: Vec<Element<'a, M>>,
+    foot: Option<Element<'a, M>>,
+    width: Length,
+    over: bool,
+) -> Element<'a, M> {
     let sp = theme::spacing();
     let rows = container(column::with_children(rows).spacing(sp.space_xxs)).padding(sp.space_xxs);
-    let body = column::with_capacity(2)
+    let head = head.map(|h| container(h).padding([sp.space_xxs, sp.space_xxs, 0, sp.space_xxs]));
+    let body = column::with_capacity(3)
+        .push_maybe(head)
         .push(
             widget::scrollable(rows)
                 .class(theme::iced::Scrollable::Minimal)
@@ -421,6 +464,36 @@ mod tests {
         ] {
             assert_eq!(click(y), sends, "{y}");
         }
+    }
+
+    #[test]
+    fn a_wrapping_row_grows_only_for_a_name_too_long_for_one_line() {
+        use mouse::Event::{ButtonPressed, ButtonReleased};
+        let list = || {
+            let rows = vec![
+                row("Short", 1).wraps().into(),
+                row("A name far too long for one line of this narrow panel", 2)
+                    .wraps()
+                    .into(),
+            ];
+            panel(rows, None, Length::Fixed(240.0), false)
+        };
+        let mut screen = Screen::new(240.0, 400.0);
+        let mut click = |y: f32| {
+            let at = Some(Point::new(120.0, y));
+            screen.show(list(), None);
+            screen.send(list(), Event::Mouse(ButtonPressed(mouse::Button::Left)), at);
+            screen.send(
+                list(),
+                Event::Mouse(ButtonReleased(mouse::Button::Left)),
+                at,
+            )
+        };
+        // The short row is 8 to 40 as ever; the long one starts at 48 and reaches below 80.
+        assert_eq!(click(38.0), [1]);
+        assert_eq!(click(44.0), NONE);
+        assert_eq!(click(50.0), [2]);
+        assert_eq!(click(86.0), [2]);
     }
 
     #[test]

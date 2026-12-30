@@ -10,19 +10,22 @@
         another wl_keyboard object (same serial) counts once.
 
 Trace lines carry UTC wall-clock times ("[hh:mm:ss.µs]"); the service's own lines
-carry CLOCK_REALTIME microseconds. Both are put on one epoch-µs clock.
+carry the UTC date and time to the millisecond, which dates the trace lines. Both are
+put on one epoch-µs clock.
 
 Usage: speed-parse.py LOG [--show-budget MS] [--key-budget MS]
 Exits 1 when a p95 is over its budget, 2 when the log holds no measurements.
 """
 import argparse
+import datetime
 import math
 import re
 import sys
 
 # Two threads can write at once, which leaves a stray "[" before the time.
 TRACE = re.compile(r"^\[+(\d\d):(\d\d):(\d\d)\.(\d{6})\]\s+(.*)$")
-SERVICE = re.compile(r"^\[(\d{13,})\]\s+(.*)$")
+# `2026-12-29T22:08:30.123Z cosmic-ext-sextant debug: text`, as KUIPERBELT_LOG=stderr prints.
+SERVICE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3})Z cosmic-ext-sextant \w+: (.*)$")
 ATTACH = re.compile(r"-> wl_surface#(\d+)\.attach\(wl_buffer#")
 CREATE = re.compile(r"-> wl_compositor#\d+\.create_surface\(new id wl_surface#(\d+)\)")
 # The click-outside backdrop and the surfaces that measure the screens are made before the launcher's.
@@ -43,6 +46,11 @@ def search_times(lines):
 DAY_US = 86_400_000_000
 
 
+def epoch_us(utc):
+    at = datetime.datetime.fromisoformat(utc).replace(tzinfo=datetime.timezone.utc)
+    return int(at.timestamp()) * 1_000_000 + at.microsecond
+
+
 def events(lines):
     """Yields (epoch_us, kind, value) in log order."""
     last = None  # the latest epoch µs seen, from either kind of line
@@ -61,7 +69,7 @@ def events(lines):
                 continue
         m = SERVICE.match(line)
         if m:
-            t = int(m.group(1))
+            t = epoch_us(m.group(1))
             last = t
             s = SHOW.search(m.group(2))
             if s:

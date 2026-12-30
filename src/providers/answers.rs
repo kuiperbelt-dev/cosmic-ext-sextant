@@ -10,7 +10,6 @@ use sextant_answers::{Answer, Calculator, Eval, Rates, time_answer};
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
 use crate::desktop_clock;
-use crate::ipc::log;
 
 const ECB_URL: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 /// The ECB publishes once each working day, around 16:00 CET.
@@ -224,9 +223,10 @@ pub fn start_rates(slot: RatesSlot) {
                 .ok()
                 .and_then(|x| Rates::from_ecb_xml(&x))
             {
-                log(&format!("cached exchange rates from {}", r.date()));
+                cosmic_ext_log::debug!("rates", "cached exchange rates from {}", r.date());
                 *slot.lock().unwrap() = Some(r);
             }
+            let mut failing = false;
             loop {
                 let age = std::fs::metadata(&path)
                     .and_then(|m| m.modified())
@@ -238,16 +238,23 @@ pub fn start_rates(slot: RatesSlot) {
                     match fetch() {
                         Ok(xml) => match Rates::from_ecb_xml(&xml) {
                             Some(r) => {
-                                log(&format!("fetched exchange rates from {}", r.date()));
+                                if std::mem::replace(&mut failing, false) {
+                                    cosmic_ext_log::info!("rates-back", "Exchange rates are fetched again");
+                                }
+                                cosmic_ext_log::debug!("rates", "fetched exchange rates from {}", r.date());
                                 if let Some(dir) = path.parent() {
                                     let _ = std::fs::create_dir_all(dir);
                                 }
                                 let _ = std::fs::write(&path, &xml);
                                 *slot.lock().unwrap() = Some(r);
                             }
-                            None => log("exchange rate feed did not parse"),
+                            None => if !std::mem::replace(&mut failing, true) {
+                                cosmic_ext_log::warning!("rates-failed", "The exchange rates could not be updated: the feed did not parse");
+                            },
                         },
-                        Err(e) => log(&format!("exchange rate fetch failed: {e}")),
+                        Err(_) => if !std::mem::replace(&mut failing, true) {
+                            cosmic_ext_log::warning!("rates-failed", "The exchange rates could not be updated: the download failed");
+                        },
                     }
                 }
                 // Retry a failed fetch within the hour; otherwise check again later.

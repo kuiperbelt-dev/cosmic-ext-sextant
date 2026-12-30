@@ -119,7 +119,7 @@ start_service() {
     vdesk start 1280x800 >/dev/null
     vdesk sh env PATH="$WORK/bin:/usr/bin:/bin" HOME="$WORK/home" SEXTANT_SOCKET="$SOCK" \
         XDG_CONFIG_HOME="$WORK/config" XDG_STATE_HOME="$WORK/state" XDG_DATA_HOME="$WORK/data" \
-        SEXTANT_NO_IMPORT=1 SEXTANT_NO_ACCOUNTS=1 SEXTANT_NO_NOTIFY=1 \
+        SEXTANT_NO_IMPORT=1 SEXTANT_NO_ACCOUNTS=1 SEXTANT_NO_NOTIFY=1 KUIPERBELT_LOG=stderr \
         bash -c "'$BIN' serve > '$WORK/service.log' 2>&1 &"
     for _ in $(seq 100); do [ -S "$SOCK" ] && break; sleep 0.05; done
     for _ in $(seq 100); do grep -q 'loaded .* apps' "$WORK/service.log" && break; sleep 0.05; done

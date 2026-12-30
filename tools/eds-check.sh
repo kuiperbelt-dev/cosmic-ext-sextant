@@ -6,6 +6,7 @@
 # data. The example binary lists what the client finds; the output is compared
 # with what the fixtures contain.
 set -euo pipefail
+export KUIPERBELT_LOG=stderr
 
 cd "$(dirname "$0")/.."
 ROOT=$PWD

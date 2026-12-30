@@ -466,11 +466,11 @@ fn toggle(config: &str, version: u64, key: &str) {
     match Config::new(config, version) {
         Ok(c) => {
             let now: bool = c.get(key).unwrap_or(false);
-            if let Err(e) = c.set(key, !now) {
-                crate::ipc::log(&format!("cannot set {config}/{key}: {e}"));
+            if c.set(key, !now).is_err() {
+                cosmic_ext_log::error!("setting-failed", "A COSMIC setting could not be changed");
             }
         }
-        Err(e) => crate::ipc::log(&format!("cannot open config {config}: {e}")),
+        Err(_) => cosmic_ext_log::error!("setting-failed", "A COSMIC setting could not be opened"),
     }
 }
 

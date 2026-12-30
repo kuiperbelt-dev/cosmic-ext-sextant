@@ -24,7 +24,6 @@ use tokio::sync::oneshot;
 
 use super::{Item, Kind, Outcome, Provider, ProviderId};
 use crate::frecency::Frecency;
-use crate::ipc::log;
 use index::{Hit, Index, class, fold};
 
 /// Rows a file search adds at most.
@@ -295,11 +294,12 @@ fn scan_loop(root: PathBuf, shared: Shared, kicks: Receiver<()>) {
     loop {
         let started = Instant::now();
         let ix = Index::scan(&root);
-        log(&format!(
+        cosmic_ext_log::debug!(
+            "files-indexed",
             "indexed {} files and folders in {:.1} s",
             ix.len(),
             started.elapsed().as_secs_f64()
-        ));
+        );
         *shared.write().unwrap() = Some(Arc::new(ix));
         let scanned = Instant::now();
         loop {

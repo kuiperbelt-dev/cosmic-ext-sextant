@@ -18,7 +18,7 @@ use cosmic::{Application, Element, executor};
 use crate::engine::{Engine, Mode};
 use crate::frecency::Frecency;
 use crate::history::History;
-use crate::ipc::{self, Command, log, now_us};
+use crate::ipc::{self, Command, now_us};
 use crate::layout::{self, Entry};
 use crate::open_with::{OpenWith, Search};
 use crate::panel_area::PanelArea;
@@ -335,7 +335,7 @@ impl Sextant {
         if self.surface.is_some() {
             return Task::none();
         }
-        log(&format!("show, sent at {sent_us}"));
+        cosmic_ext_log::debug!("show", "show, sent at {sent_us}");
         let reload_apps = if crate::providers::apps::changed_since(self.apps_read_at) {
             self.apps_read_at = std::time::SystemTime::now();
             load_apps()
@@ -847,7 +847,7 @@ impl Sextant {
         }
         match self.surface.take() {
             Some(id) => {
-                log("hide");
+                cosmic_ext_log::debug!("hide", "hide");
                 Task::batch([later, layer_surface::destroy_layer_surface(id)])
             }
             None => later,
@@ -869,7 +869,7 @@ impl Application for Sextant {
     }
 
     fn init(core: Core, _: ()) -> (Self, Task<Message>) {
-        log("service ready");
+        cosmic_ext_log::debug!("ready", "service ready");
         let trace = std::env::var_os("SEXTANT_TRACE").is_some_and(|v| v == "1");
         let rates = crate::providers::answers::RatesSlot::default();
         crate::providers::answers::start_rates(rates.clone());
@@ -1056,7 +1056,7 @@ impl Sextant {
                 text_input::move_cursor_to_end(search_id())
             }
             Message::Control(Command::Quit) => {
-                log("quit requested");
+                cosmic_ext_log::debug!("quit", "quit requested");
                 self.stop_ai();
                 crate::ai::stop_all();
                 // The surfaces go first. The toolkit drops any left over from its Wayland
@@ -1066,7 +1066,10 @@ impl Sextant {
                     .chain(cosmic::iced::exit())
             }
             Message::Control(command @ (Command::ClearClipboard | Command::DeleteCopies)) => {
-                log("clearing the clipboard history, pinned entries kept");
+                cosmic_ext_log::debug!(
+                    "clipboard-cleared",
+                    "clearing the clipboard history, pinned entries kept"
+                );
                 // One cleared before and not yet deleted goes now.
                 let held = std::mem::take(&mut self.clearing);
                 self.delete_held(held);
@@ -1085,7 +1088,7 @@ impl Sextant {
                 Task::batch([listed, later])
             }
             Message::Control(Command::Forget) => {
-                log("forgetting searches and picks");
+                cosmic_ext_log::debug!("history-forgotten", "forgetting searches and picks");
                 self.forget_n += 1;
                 let n = self.forget_n;
                 self.forgetting = Some(n);
@@ -1135,8 +1138,11 @@ impl Sextant {
                     let listed = self.relist();
                     match done {
                         Ok(()) => listed,
-                        Err(e) => {
-                            log(&format!("cannot change the Super key: {e}"));
+                        Err(_) => {
+                            cosmic_ext_log::error!(
+                                "super-key-failed",
+                                "The Super key could not be changed"
+                            );
                             Task::batch([listed, self.say(Notice::SuperKeyFailed)])
                         }
                     }
@@ -1148,7 +1154,7 @@ impl Sextant {
             },
             Message::Settings(config) => {
                 if config != self.config {
-                    log("settings changed");
+                    cosmic_ext_log::debug!("settings-changed", "settings changed");
                     // A tool installed or an Ollama model pulled since the last
                     // look is what the choice may be about.
                     let probe = if config.ai_tool != self.config.ai_tool {
@@ -1300,10 +1306,11 @@ impl Sextant {
                 if self.trace {
                     self.applied_at = Some(started);
                     let us = started.elapsed().as_micros();
-                    log(&format!(
+                    cosmic_ext_log::debug!(
+                        "query-applied",
                         "query applied, {} chars, search {us} µs",
                         self.query.chars().count()
-                    ));
+                    );
                 }
                 files
             }
@@ -1492,8 +1499,11 @@ impl Sextant {
                     Outcome::SuperKey(take) => {
                         let notice = match set_super_key(take) {
                             Ok(()) => Notice::SuperKey(take),
-                            Err(e) => {
-                                log(&format!("cannot change the Super key: {e}"));
+                            Err(_) => {
+                                cosmic_ext_log::error!(
+                                    "super-key-failed",
+                                    "The Super key could not be changed"
+                                );
                                 Notice::SuperKeyFailed
                             }
                         };
@@ -1558,7 +1568,7 @@ impl Sextant {
             Message::LateFiles(..) | Message::LateResults(..) => Task::none(),
             Message::PreviewKey(key, took) => {
                 if self.trace {
-                    log(&format!("preview key read in {} µs", took.as_micros()));
+                    cosmic_ext_log::debug!("timing", "preview key read in {} µs", took.as_micros());
                 }
                 if self.preview_key.is_some() {
                     self.preview_label = Some(key.label());
@@ -1726,9 +1736,10 @@ impl Sextant {
                     return pane;
                 };
                 let ms = now_us().saturating_sub(sent) as f64 / 1000.0;
-                log(&format!(
+                cosmic_ext_log::debug!(
+                    "timing",
                     "first frame {ms:.2} ms after the client sent show"
-                ));
+                );
                 // Focus only once the surface exists; a focus task issued with
                 // get_layer_surface runs before it and typed keys go nowhere.
                 let select = if std::mem::take(&mut self.select_kept) {
@@ -1802,9 +1813,10 @@ impl Sextant {
         let generation = self.pane.fill(item.clone(), preview);
         if let Some(at) = self.applied_at.filter(|_| self.trace) {
             let ms = at.elapsed().as_secs_f64() * 1000.0;
-            log(&format!(
+            cosmic_ext_log::debug!(
+                "timing",
                 "pane filled {ms:.2} ms after the query was applied"
-            ));
+            );
         }
         let known = match self.found_thumbs.get(&key) {
             Some(t) => Some(t.clone()),
@@ -2026,8 +2038,8 @@ impl Sextant {
         if kinds.contains(&ProviderId::Clipboard) {
             config.clipboard_enabled = true;
         }
-        if let Err(e) = config.save_switches() {
-            log(&format!("cannot save the settings: {e}"));
+        if config.save_switches().is_err() {
+            cosmic_ext_log::error!("settings-save-failed", "The settings could not be saved");
         }
         self.apply_config(config);
         self.refresh()
@@ -2458,7 +2470,11 @@ fn control_socket() -> Subscription<Message> {
             let listener = match listener {
                 Ok(l) => l,
                 Err(e) => {
-                    log(&format!("control socket unavailable: {e}"));
+                    cosmic_ext_log::error!(
+                        "socket-unavailable",
+                        "The control socket is unavailable: {:?}",
+                        e.kind()
+                    );
                     return;
                 }
             };
@@ -2513,15 +2529,9 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
             Message::Done
         }),
         Outcome::Copy(text) => cosmic::iced::clipboard::write(text),
-        Outcome::Browse {
-            argv,
-            app_id,
-            name,
-            text,
-        } => cosmic::task::future(async move {
+        Outcome::Browse { argv, app_id, name } => cosmic::task::future(async move {
             let report = crate::watch::Report {
                 summary: format!("{name} didn't open"),
-                private: vec![crate::providers::web::encode(&text), text],
             };
             crate::launch::start(&argv, &app_id, report, token.as_deref()).await;
             Message::Done
@@ -2552,11 +2562,15 @@ fn set_super_key(take: bool) -> Result<(), String> {
         crate::superkey::state_home(),
     );
     crate::providers::actions::set_super_key(take, &config, &state)?;
-    log(if take {
-        "Super now opens Sextant"
-    } else {
-        "Super given back"
-    });
+    cosmic_ext_log::info!(
+        "super-key",
+        "{}",
+        if take {
+            "Super now opens Sextant"
+        } else {
+            "Super given back"
+        }
+    );
     Ok(())
 }
 
@@ -2794,11 +2808,12 @@ fn load_apps() -> Task<Message> {
         let apps = tokio::task::spawn_blocking(|| {
             let started = std::time::Instant::now();
             let apps = Apps::from_system();
-            log(&format!(
+            cosmic_ext_log::debug!(
+                "apps-loaded",
                 "loaded {} apps in {:.1} ms",
                 apps.len(),
                 started.elapsed().as_secs_f64() * 1000.0
-            ));
+            );
             Box::new(apps) as Box<dyn Provider + Send>
         })
         .await;

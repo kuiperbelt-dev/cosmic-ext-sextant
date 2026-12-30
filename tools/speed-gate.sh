@@ -20,7 +20,6 @@ scale=${SEXTANT_GATE_SCALE:-1}
 export VDESK_NAME=sextant-gate-$$
 work=$(mktemp -d "${TMPDIR:-/tmp}/sextant-gate.XXXXXX")
 sock=$work/sock
-# The service logs to the file beside its socket (main.rs).
 log=$work/sock.log
 cleanup() { vdesk stop > /dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -29,7 +28,7 @@ ts() { date '+%H:%M:%S'; }
 echo "$(ts) speed-gate: vdesk $VDESK_NAME, log $log"
 vdesk start "$((1920 * scale))x$((1080 * scale))" > /dev/null
 [ "$scale" = 1 ] || vdesk sh swaymsg output HEADLESS-1 scale "$scale" > /dev/null
-vdesk sh env ${SEXTANT_GATE_HOME:+HOME="$SEXTANT_GATE_HOME"} SEXTANT_SOCKET="$sock" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data" SEXTANT_NO_IMPORT=1 SEXTANT_NO_ACCOUNTS=1 SEXTANT_NO_NOTIFY=1 SEXTANT_TRACE=1 WAYLAND_DEBUG=1 bash -c "'$bin' serve > '$log' 2>&1 &"
+vdesk sh env ${SEXTANT_GATE_HOME:+HOME="$SEXTANT_GATE_HOME"} SEXTANT_SOCKET="$sock" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_DATA_HOME="$work/data" SEXTANT_NO_IMPORT=1 SEXTANT_NO_ACCOUNTS=1 SEXTANT_NO_NOTIFY=1 SEXTANT_TRACE=1 WAYLAND_DEBUG=1 KUIPERBELT_LOG=stderr bash -c "'$bin' serve > '$log' 2>&1 &"
 for _ in $(seq 100); do [ -S "$sock" ] && break; sleep 0.05; done
 [ -S "$sock" ] || { echo "speed-gate: service did not start; see $log" >&2; exit 2; }
 # Measure a warm service: the first icon lookups build libcosmic's icon-theme

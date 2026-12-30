@@ -49,8 +49,8 @@ just gate        # speed gate in vdesk: show p95 â‰¤ 50 ms, key-to-redraw p95 â‰
 - Without `SEXTANT_SOCKET`, `toggle` talks to the installed service the maintainer is using.
   Restarting or replacing that service, and installing a `.deb` (`just package`, then
   `sudo apt install ../cosmic-ext-sextant_*_amd64.deb`), is the maintainer's call: ask first.
-- The service logs to its socket path with a `.log` extension
-  (`$XDG_RUNTIME_DIR/cosmic-ext-sextant.log` by default).
+- Messages go to the system log through `cosmic-ext-log`. Check scripts set
+  `KUIPERBELT_LOG=stderr`, which prints every line and leaves the journal alone.
 
 ## Rendering cost
 

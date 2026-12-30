@@ -9,22 +9,18 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::ipc::log;
-
 /// How long after its start a program's failure still counts as not having opened.
 pub const WINDOW: Duration = Duration::from_secs(10);
 /// How often what a program left running has written to its error output is dropped.
 const EMPTY_EVERY: Duration = Duration::from_secs(30);
-/// The most of a program's error output that goes to the log.
-const LOGGED: usize = 600;
+/// The end of a program's error output that is looked at.
+const LOOKED_AT: usize = 2400;
 const NO_FLATPAK: &str = "Some apps can’t start right now. Log out and back in to fix it.";
 
 /// What to tell when a program fails.
 pub struct Report {
     /// The notification's line: "Brave didn't open".
     pub summary: String,
-    /// What was searched for or opened; left out of the log.
-    pub private: Vec<String>,
 }
 
 /// Starts `command` in a session of its own, returning its process ID. `tell` gets a
@@ -52,7 +48,11 @@ pub fn spawn(
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
-            log(&format!("could not start a program: {e}"));
+            cosmic_ext_log::error!(
+                "program-failed",
+                "A program could not be started: {:?}",
+                e.kind()
+            );
             tell(&report.summary, "");
             return None;
         }
@@ -66,10 +66,10 @@ pub fn spawn(
                 Ok(None) => std::thread::sleep(Duration::from_millis(50)),
                 Ok(Some(status)) if failed(status) => {
                     let said = errors.as_mut().map(read).unwrap_or_default();
-                    log(&format!(
-                        "a started program ended with {status}: {}",
-                        for_log(&said, &report.private)
-                    ));
+                    cosmic_ext_log::error!(
+                        "program-failed",
+                        "A started program ended with {status}"
+                    );
                     let body = if flatpak && sandbox_missing(&said) {
                         NO_FLATPAK
                     } else {
@@ -87,7 +87,11 @@ pub fn spawn(
         .name("started".into())
         .spawn(watch)
     {
-        log(&format!("cannot watch a started program: {e}"));
+        cosmic_ext_log::warning!(
+            "program-unwatched",
+            "A started program is not watched: {:?}",
+            e.kind()
+        );
     }
     Some(pid)
 }
@@ -113,7 +117,11 @@ fn leave_running(child: Child, errors: Option<std::fs::File>) {
         .name("reaper".into())
         .spawn(reap)
     {
-        log(&format!("cannot wait for started programs: {e}"));
+        cosmic_ext_log::warning!(
+            "program-unwatched",
+            "Started programs are not waited for: {:?}",
+            e.kind()
+        );
         *running = None;
     }
 }
@@ -169,7 +177,7 @@ fn read(file: &mut std::fs::File) -> String {
     let mut bytes = Vec::new();
     let from = file
         .metadata()
-        .map_or(0, |m| m.len().saturating_sub(4 * LOGGED as u64));
+        .map_or(0, |m| m.len().saturating_sub(LOOKED_AT as u64));
     let _ = file.seek(SeekFrom::Start(from));
     let _ = file.read_to_end(&mut bytes);
     String::from_utf8_lossy(&bytes).into_owned()
@@ -191,17 +199,6 @@ fn is_flatpak(command: &Command) -> bool {
         .is_some_and(|n| n == "flatpak")
 }
 
-/// The end of the error output on one line, without what was searched for or opened.
-fn for_log(said: &str, private: &[String]) -> String {
-    let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
-    let mut line = lines[lines.len().saturating_sub(5)..].join(" | ");
-    for p in private.iter().filter(|p| !p.is_empty()) {
-        line = line.replace(p.as_str(), "…");
-    }
-    let skip = line.chars().count().saturating_sub(LOGGED);
-    line.chars().skip(skip).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
@@ -219,7 +216,6 @@ mod tests {
     fn report() -> Report {
         Report {
             summary: "Maker didn't open".into(),
-            private: Vec::new(),
         }
     }
 
@@ -237,14 +233,5 @@ mod tests {
     fn a_crash_is_told_and_a_stop_is_not() {
         assert!(run(sh("kill -SEGV $$"), SOON).1.is_some());
         assert_eq!(run(sh("kill -TERM $$"), SOON).1, None);
-    }
-
-    #[test]
-    fn the_log_line_leaves_out_what_was_searched_for() {
-        let said = "one\n\nfailed on secret words\n";
-        assert_eq!(
-            for_log(said, &["secret words".to_string()]),
-            "one | failed on …"
-        );
     }
 }

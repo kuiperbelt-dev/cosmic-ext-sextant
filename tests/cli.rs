@@ -7,6 +7,7 @@ fn sextant() -> (Command, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_cosmic-ext-sextant"));
     command.env("HOME", home.path());
+    command.env("KUIPERBELT_LOG", "stderr");
     for variable in ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"] {
         command.env_remove(variable);
     }
@@ -30,8 +31,9 @@ fn without_a_compositor_serve_and_toggle_say_so_in_one_line_and_fail() {
             .expect("run the binary");
         assert_eq!(out.status.code(), Some(1), "{cmd}");
         let err = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(err.trim_end().lines().count(), 1, "{cmd}: {err}");
-        assert!(err.contains("Wayland"), "{cmd}: {err}");
+        let errors: Vec<&str> = err.lines().filter(|l| l.contains(" error: ")).collect();
+        assert_eq!(errors.len(), 1, "{cmd}: {err}");
+        assert!(errors[0].contains("Wayland"), "{cmd}: {err}");
         assert!(!err.contains("panicked"), "{cmd}: {err}");
         assert!(!sock.exists(), "{cmd} left a socket behind");
     }

@@ -11,7 +11,6 @@ use super::kit::mime::Content;
 use super::kit::store::{self, Entry, now_ms};
 use super::kit::watch::{self, Cmd, Handle, Shared};
 use crate::fuzzy::Fuzzy;
-use crate::ipc::log;
 use crate::providers::{Item, Kind, Outcome, Preview, Provider, ProviderId};
 use crate::thumbnails::within_cap;
 
@@ -53,8 +52,11 @@ impl Clipboard {
                 version: 0,
                 fuzzy: Fuzzy::default(),
             },
-            Err(e) => {
-                log(&format!("clipboard history unavailable: {e}"));
+            Err(_) => {
+                cosmic_ext_log::warning!(
+                    "clipboard-unavailable",
+                    "The clipboard history is unavailable"
+                );
                 Clipboard::with_entries(Vec::new())
             }
         }

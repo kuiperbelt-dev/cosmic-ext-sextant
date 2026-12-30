@@ -47,7 +47,7 @@ started_desktop=1
 outer=$(vdesk sh sh -c 'echo $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY')
 bus=$(vdesk sh sh -c 'echo $DBUS_SESSION_BUS_ADDRESS')
 # Everything inside runs with this environment and nothing of the caller's.
-base=(env -i HOME="$work/home" USER="$USER" PATH=/usr/bin:/bin LANG=en_US.UTF-8
+base=(env -i KUIPERBELT_LOG=stderr HOME="$work/home" USER="$USER" PATH=/usr/bin:/bin LANG=en_US.UTF-8
     DBUS_SESSION_BUS_ADDRESS="$bus" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$work/none"
     XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
     XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="$work/run")
@@ -81,7 +81,7 @@ confirm_own() {
 serve() {
     # Without a terminal the service writes to the log beside its socket.
     local sock=$work/$1.sock
-    "${inner[@]}" SEXTANT_SOCKET="$sock" WAYLAND_DEBUG=client "$bin" serve > "$work/$1.out" 2>&1 < /dev/null &
+    "${inner[@]}" SEXTANT_SOCKET="$sock" WAYLAND_DEBUG=client "$bin" serve > "$work/$1.log" 2>&1 < /dev/null &
     pids+=($!)
     for _ in $(seq 100); do [ -S "$sock" ] && break; sleep 0.05; done
     [ -S "$sock" ] || { echo "nested-check: the service did not start" >&2; exit 2; }

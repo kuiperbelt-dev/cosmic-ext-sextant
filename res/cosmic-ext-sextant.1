@@ -67,8 +67,7 @@ Print the version.
 .SH FILES
 .TP
 .I $XDG_RUNTIME_DIR/cosmic-ext-sextant.sock
-The service's socket. The log is the same path ending in
-.IR .log .
+The service's socket.
 .TP
 .I ~/.config/cosmic/dev.kuiperbelt.Sextant/
 Settings, kept by cosmic-config.
@@ -84,6 +83,9 @@ The last exchange rates fetched.
 .TP
 .I ~/.cache/thumbnails/
 File preview pictures, in the shared thumbnail cache.
+.SH LOGGING
+Messages go to the system log:
+.BR "journalctl \-t cosmic\-ext\-sextant" .
 .SH ENVIRONMENT
 .TP
 .B SEXTANT_SOCKET

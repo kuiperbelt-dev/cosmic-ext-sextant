@@ -154,12 +154,6 @@ pub fn now_us() -> u128 {
         .unwrap_or(0)
 }
 
-/// A log line on stderr, stamped with CLOCK_REALTIME microseconds so it lines up
-/// with the client's send time and a WAYLAND_DEBUG trace.
-pub fn log(what: &str) {
-    say!("[{}] {what}", now_us());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

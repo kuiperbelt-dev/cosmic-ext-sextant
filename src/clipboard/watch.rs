@@ -36,7 +36,6 @@ use wayland_protocols_wlr::data_control::v1::client::{
 
 use super::mime::{self, Pick};
 use super::store::{Added, Entry, Store, now_ms};
-use crate::ipc::log;
 
 /// A source that doesn't finish writing within this is dropped.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
@@ -398,7 +397,10 @@ fn serve(fd: OwnedFd, data: Arc<Vec<u8>>) {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 let left = WRITE_TIMEOUT.saturating_sub(start.elapsed());
                 if !writable(file.as_raw_fd(), left) {
-                    log("clipboard: a paste target stopped reading; gave up");
+                    cosmic_ext_log::debug!(
+                        "paste-abandoned",
+                        "clipboard: a paste target stopped reading; gave up"
+                    );
                     return;
                 }
             }
@@ -445,7 +447,10 @@ impl State {
             return;
         }
         if mime::is_secret(&mimes) {
-            log("clipboard: skipped a copy marked secret by its source");
+            cosmic_ext_log::debug!(
+                "clipboard-secret",
+                "clipboard: skipped a copy marked secret by its source"
+            );
         }
         let Some(pick) = mime::pick(&mimes) else {
             offer.destroy();
@@ -465,8 +470,8 @@ impl State {
                     deadline: Instant::now() + READ_TIMEOUT,
                 });
             }
-            Err(e) => {
-                log(&format!("clipboard: cannot make a pipe: {e}"));
+            Err(_) => {
+                cosmic_ext_log::warning!("clipboard-failed", "A copy could not be read: no pipe");
                 offer.destroy();
             }
         }
@@ -485,11 +490,12 @@ impl State {
                 Ok(n) => {
                     p.buf.extend_from_slice(&chunk[..n]);
                     if p.buf.len() > cap {
-                        log(&format!(
+                        cosmic_ext_log::debug!(
+                            "clipboard-too-big",
                             "clipboard: skipped a {} copy over {} bytes",
                             p.pick.content.as_str(),
                             cap
-                        ));
+                        );
                         break Some(false);
                     }
                 }
@@ -513,10 +519,10 @@ impl State {
             .is_some_and(|p| Instant::now() >= p.deadline)
             && let Some(p) = self.pending.take()
         {
-            log(&format!(
-                "clipboard: a source did not finish {} in time",
-                p.pick.mime
-            ));
+            cosmic_ext_log::debug!(
+                "clipboard-slow",
+                "clipboard: a source did not finish in time"
+            );
             p.offer.destroy();
         }
     }
@@ -526,18 +532,21 @@ impl State {
             return;
         }
         match self.store.add(pick.content, &pick.mime, data, now_ms()) {
-            Ok(Added::New(id)) => log(&format!(
-                "clipboard: recorded {} #{id} ({} bytes, {})",
+            Ok(Added::New(id)) => cosmic_ext_log::debug!(
+                "clipboard-recorded",
+                "clipboard: recorded {} #{id} ({} bytes)",
                 pick.content.as_str(),
-                data.len(),
-                pick.mime
-            )),
+                data.len()
+            ),
             Ok(Added::Moved(id)) => {
-                log(&format!("clipboard: #{id} copied again, moved to the top"))
+                cosmic_ext_log::debug!(
+                    "clipboard-moved",
+                    "clipboard: #{id} copied again, moved to the top"
+                )
             }
             Ok(Added::Ignored) => return,
-            Err(e) => {
-                log(&format!("clipboard: cannot save a copy: {e}"));
+            Err(_) => {
+                cosmic_ext_log::error!("clipboard-save-failed", "A copy could not be saved");
                 return;
             }
         }
@@ -573,14 +582,20 @@ impl State {
         };
         let data = match self.store.read_blob(id) {
             Ok(d) => d,
-            Err(e) => {
-                log(&format!("clipboard: cannot read #{id}: {e}"));
+            Err(_) => {
+                cosmic_ext_log::error!(
+                    "clipboard-restore-failed",
+                    "A clipboard entry could not be read"
+                );
                 return;
             }
         };
         let (Some(manager), Some(device), Some(qh)) = (&self.manager, &self.device, &self.qh)
         else {
-            log("clipboard: cannot restore without data control");
+            cosmic_ext_log::error!(
+                "clipboard-restore-failed",
+                "A clipboard entry cannot be restored: the compositor has no data control"
+            );
             return;
         };
         let source = manager.source(qh);
@@ -597,7 +612,11 @@ impl State {
         }
         let _ = self.store.touch(id, now_ms());
         self.publish();
-        log(&format!("clipboard: restored #{id} ({} bytes)", entry.size));
+        cosmic_ext_log::debug!(
+            "clipboard-restored",
+            "clipboard: restored #{id} ({} bytes)",
+            entry.size
+        );
     }
 
     fn command(&mut self, cmd: Cmd) -> bool {
@@ -626,16 +645,25 @@ impl State {
                 match super::import::import_applet(&mut self.store, &path, now_ms()) {
                     Ok(n) => {
                         super::import::mark_imported(self.store.dir());
-                        log(&format!("clipboard: imported {n} entries from the applet"));
+                        cosmic_ext_log::info!(
+                            "clipboard-imported",
+                            "Imported {n} clipboard entries from the applet"
+                        );
                     }
-                    Err(e) => log(&format!("clipboard: applet import failed: {e}")),
+                    Err(_) => cosmic_ext_log::error!(
+                        "clipboard-import-failed",
+                        "The clipboard entries of the applet could not be imported"
+                    ),
                 }
                 Ok(())
             }
             Cmd::Quit => return false,
         };
-        if let Err(e) = result {
-            log(&format!("clipboard: store error: {e}"));
+        if result.is_err() {
+            cosmic_ext_log::error!(
+                "clipboard-store-failed",
+                "The clipboard history could not be changed"
+            );
         }
         self.publish();
         true
@@ -655,7 +683,7 @@ fn connect(state: &mut State) -> Result<(Connection, EventQueue<State>), String>
         (),
     ) {
         Ok(m) => {
-            log("clipboard: using ext_data_control_v1");
+            cosmic_ext_log::debug!("data-control", "clipboard: using ext_data_control_v1");
             Manager::Ext(m)
         }
         Err(_) => {
@@ -666,7 +694,7 @@ fn connect(state: &mut State) -> Result<(Connection, EventQueue<State>), String>
                     (),
                 )
                 .map_err(|_| "the compositor offers no data control".to_string())?;
-            log("clipboard: using zwlr_data_control_v1");
+            cosmic_ext_log::debug!("data-control", "clipboard: using zwlr_data_control_v1");
             Manager::Wlr(m)
         }
     };
@@ -693,16 +721,19 @@ fn drain_wake(fd: &OwnedFd) {
 fn run(dir: PathBuf, shared: Arc<Mutex<Shared>>, rx: Receiver<Cmd>, wake: Arc<OwnedFd>) {
     let store = match Store::open(&dir) {
         Ok(mut s) => {
-            if let Err(e) = s.expire(super::store::now_ms()) {
-                log(&format!("clipboard: cannot drop expired entries: {e}"));
+            if s.expire(super::store::now_ms()).is_err() {
+                cosmic_ext_log::warning!(
+                    "clipboard-expire-failed",
+                    "Old clipboard entries could not be removed"
+                );
             }
             s
         }
-        Err(e) => {
-            log(&format!(
-                "clipboard: cannot open the store {}: {e}",
-                dir.display()
-            ));
+        Err(_) => {
+            cosmic_ext_log::error!(
+                "clipboard-unavailable",
+                "The clipboard history could not be opened"
+            );
             return;
         }
     };
@@ -721,28 +752,40 @@ fn run(dir: PathBuf, shared: Arc<Mutex<Shared>>, rx: Receiver<Cmd>, wake: Arc<Ow
     state.publish();
     let mut wl = match connect(&mut state) {
         Ok(w) => Some(w),
-        Err(e) => {
-            log(&format!("clipboard: not watching: {e}"));
+        Err(_) => {
+            cosmic_ext_log::warning!(
+                "clipboard-not-watched",
+                "Copies are not recorded: the clipboard cannot be watched"
+            );
             None
         }
     };
     loop {
         let mut guard = None;
         if let Some((conn, queue)) = wl.as_mut() {
-            if let Err(e) = queue.dispatch_pending(&mut state) {
-                log(&format!("clipboard: connection lost: {e}"));
+            if queue.dispatch_pending(&mut state).is_err() {
+                cosmic_ext_log::warning!(
+                    "clipboard-lost",
+                    "Copies are not recorded any more: the connection was lost"
+                );
                 wl = None;
                 continue;
             }
             if state.finished {
-                log("clipboard: the compositor ended the data device");
+                cosmic_ext_log::warning!(
+                    "clipboard-lost",
+                    "Copies are not recorded any more: the compositor ended the data device"
+                );
                 wl = None;
                 continue;
             }
             if let Err(e) = conn.flush()
                 && !matches!(&e, wayland_client::backend::WaylandError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
             {
-                log(&format!("clipboard: connection lost: {e}"));
+                cosmic_ext_log::warning!(
+                    "clipboard-lost",
+                    "Copies are not recorded any more: the connection was lost"
+                );
                 wl = None;
                 continue;
             }
@@ -787,7 +830,10 @@ fn run(dir: PathBuf, shared: Arc<Mutex<Shared>>, rx: Receiver<Cmd>, wake: Arc<Ow
             if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;
             }
-            log("clipboard: poll failed; stopping");
+            cosmic_ext_log::error!(
+                "clipboard-stopped",
+                "Copies are not recorded any more: waiting for the compositor failed"
+            );
             return;
         }
         let ready = |at: Option<usize>| at.is_some_and(|i| fds[i].revents != 0);
@@ -796,7 +842,10 @@ fn run(dir: PathBuf, shared: Arc<Mutex<Shared>>, rx: Receiver<Cmd>, wake: Arc<Ow
             && let Err(e) = g.read()
             && !matches!(&e, wayland_client::backend::WaylandError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
         {
-            log(&format!("clipboard: connection lost: {e}"));
+            cosmic_ext_log::warning!(
+                "clipboard-lost",
+                "Copies are not recorded any more: the connection was lost"
+            );
             wl = None;
         }
         if ready(pipe_at) {

@@ -18,7 +18,7 @@ use crate::ai::api::Kind;
 use crate::ai::keyring::{self, Key, Keyring, SecretService, Stored};
 use crate::ai::{Backend, Found, ollama};
 use crate::config::{AiTool, Config, TOGGLEABLE};
-use crate::ipc::{self, Command, log};
+use crate::ipc::{self, Command};
 use crate::providers::ProviderId;
 use crate::superkey;
 
@@ -255,7 +255,11 @@ pub async fn check_version(program: &str) -> String {
             CHECK_TIMEOUT.as_secs()
         ),
         Ok(Err(e)) => {
-            log(&format!("settings: could not run {program}: {e}"));
+            cosmic_ext_log::error!(
+                "settings-command-failed",
+                "A program could not be run: {:?}",
+                e.kind()
+            );
             format!("{program} could not be started.")
         }
         Ok(Ok(out)) if out.status.success() => {
@@ -267,7 +271,11 @@ pub async fn check_version(program: &str) -> String {
             )
         }
         Ok(Ok(out)) => {
-            log(&format!("settings: {program} exited with {}", out.status));
+            cosmic_ext_log::error!(
+                "settings-command-failed",
+                "A program ended with {}",
+                out.status
+            );
             format!("{program} stopped with an error.")
         }
     }
@@ -309,7 +317,11 @@ pub async fn check(config: Config, found: Found) -> String {
 
 /// The line under a button that needs the running Sextant.
 fn not_running(e: &std::io::Error) -> String {
-    log(&format!("settings: Sextant did not answer: {e}"));
+    cosmic_ext_log::warning!(
+        "service-silent",
+        "Sextant did not answer the settings window: {:?}",
+        e.kind()
+    );
     "Sextant is not running. Open it, then try again.".into()
 }
 
@@ -325,11 +337,14 @@ impl Settings {
         set: impl FnOnce(&mut Config, &cosmic_config::Config) -> Result<T, cosmic_config::Error>,
     ) {
         let Some(handle) = &self.handle else {
-            log("settings: the settings store is not available");
+            cosmic_ext_log::error!(
+                "settings-unavailable",
+                "The settings store is not available"
+            );
             return;
         };
-        if let Err(e) = set(&mut self.config, handle) {
-            log(&format!("settings: cannot save: {e}"));
+        if set(&mut self.config, handle).is_err() {
+            cosmic_ext_log::error!("settings-save-failed", "The settings could not be saved");
         }
     }
 
@@ -758,8 +773,11 @@ impl Application for Settings {
                 if done.is_ok() {
                     superkey::settled(&state);
                 }
-                if let Err(e) = &done {
-                    log(&format!("settings: super key not changed: {e}"));
+                if done.is_err() {
+                    cosmic_ext_log::error!(
+                        "super-key-failed",
+                        "The Super key could not be changed"
+                    );
                 }
                 self.super_error = done.err();
                 self.super_state = superkey::state(&config);

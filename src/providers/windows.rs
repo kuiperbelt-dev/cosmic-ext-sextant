@@ -24,7 +24,6 @@ use cosmic::widget::icon;
 use super::apps::{self, App};
 use super::{Item, Kind, Outcome, Provider, ProviderId};
 use crate::fuzzy::{Fuzzy, is_typo};
-use crate::ipc::log;
 
 #[derive(Debug, Clone)]
 pub struct Window {
@@ -102,7 +101,10 @@ impl Handle {
             return;
         };
         let Some(control) = &shared.control else {
-            log("cannot close windows: the compositor offers no way");
+            cosmic_ext_log::error!(
+                "close-windows-failed",
+                "Windows cannot be closed: the compositor offers no way"
+            );
             return;
         };
         for w in shared
@@ -134,12 +136,16 @@ impl Windows {
         let spawned = std::thread::Builder::new()
             .name("windows".into())
             .spawn(move || {
-                if let Err(e) = track(for_thread) {
-                    log(&format!("window list unavailable: {e}"));
+                if track(for_thread).is_err() {
+                    cosmic_ext_log::warning!("windows-unlisted", "The window list is unavailable");
                 }
             });
         if let Err(e) = spawned {
-            log(&format!("cannot start window tracking: {e}"));
+            cosmic_ext_log::warning!(
+                "windows-unlisted",
+                "Windows are not listed: no thread: {:?}",
+                e.kind()
+            );
         }
         Windows::with_shared(shared)
     }
