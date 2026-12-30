@@ -194,7 +194,9 @@ fn failed(status: ExitStatus) -> bool {
 }
 
 fn is_flatpak(command: &Command) -> bool {
-    std::path::Path::new(command.get_program())
+    // In a scope of its own, the program comes after the "--".
+    let inner = command.get_args().skip_while(|a| *a != "--").nth(1);
+    std::path::Path::new(inner.unwrap_or(command.get_program()))
         .file_name()
         .is_some_and(|n| n == "flatpak")
 }

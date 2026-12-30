@@ -6,6 +6,7 @@
 - The launcher fits on short screens: it opens higher, and the list is shorter where it must be.
 - The preview pane's picture is as large as the keys and details leave room for.
 - Problems are written to the system log.
+- AppImages opened from Sextant keep running when Sextant is updated or restarted.
 
 ## 0.9.0 (2026-12-29)
 
