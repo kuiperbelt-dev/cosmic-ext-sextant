@@ -25,6 +25,7 @@ fn sextant(home: &Path, argument: &str) -> std::process::Output {
         .env("XDG_RUNTIME_DIR", home)
         .env("SEXTANT_SOCKET", home.join("sextant.sock"))
         .env("SEXTANT_NO_START", "1")
+        .env("KUIPERBELT_LOG", "stderr")
         .output()
         .unwrap()
 }

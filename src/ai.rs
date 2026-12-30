@@ -279,7 +279,7 @@ pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
     let dir = match Workdir::create() {
         Ok(d) => d,
         Err(e) => {
-            crate::ipc::log(&format!("ask: could not make a working folder: {e}"));
+            cosmic_ext_log::error!("ask-failed", "Ask AI: no working folder: {:?}", e.kind());
             let _ = out.send(Event::Failed(not_sent(&e))).await;
             return;
         }
@@ -288,7 +288,11 @@ pub async fn ask(backend: Backend, prompt: String, out: mpsc::Sender<Event>) {
         Ok(Some(run)) => process::run_process(run, dir, out).await,
         Ok(None) => {}
         Err(e) => {
-            crate::ipc::log(&format!("ask: could not prepare the question: {e}"));
+            cosmic_ext_log::error!(
+                "ask-failed",
+                "Ask AI: the question could not be prepared: {:?}",
+                e.kind()
+            );
             let _ = out
                 .send(Event::Failed("The question could not be sent.".into()))
                 .await;

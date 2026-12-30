@@ -241,7 +241,10 @@ pub fn status_message(status: u16) -> String {
         }
         300..=399 => "The service has moved. Use its new address.".into(),
         _ => {
-            crate::ipc::log(&format!("ask: the service answered with status {status}"));
+            cosmic_ext_log::warning!(
+                "ask-refused",
+                "Ask AI: the service answered with status {status}"
+            );
             "The service had a problem. Try again later.".into()
         }
     }

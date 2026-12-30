@@ -10,6 +10,7 @@ repository = "https://github.com/kuiperbelt-dev/cosmic-ext-sextant"
 members = [".", "crates/sextant-answers", "crates/cosmic-blur-shape"]
 
 [dependencies]
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
 serde = { version = "1", features = ["derive"] }
 sextant-answers = { path = "crates/sextant-answers" }

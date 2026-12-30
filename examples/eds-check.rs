@@ -10,16 +10,6 @@
 //!
 //! Event starts print in the zone named by $TZ (UTC when unset).
 
-mod ipc {
-    pub fn log(what: &str) {
-        let us = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_micros())
-            .unwrap_or(0);
-        eprintln!("[{us}] {what}");
-    }
-}
-
 #[allow(dead_code)]
 #[path = "../src/accounts/kit/mod.rs"]
 mod kit;

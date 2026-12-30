@@ -123,15 +123,25 @@ pub fn ask_once_in_background() {
                     .and_then(|conn| ask_on(&conn, &config, &state, &open_settings));
                 match result {
                     Ok(answer) => {
-                        crate::ipc::log(&format!("Super key question: {answer:?}"));
+                        cosmic_ext_log::debug!(
+                            "super-key-answer",
+                            "Super key question: {answer:?}"
+                        );
                         return;
                     }
-                    Err(e) => crate::ipc::log(&format!("cannot ask about the Super key yet: {e}")),
+                    Err(_) => cosmic_ext_log::debug!(
+                        "super-key-unasked",
+                        "cannot ask about the Super key yet"
+                    ),
                 }
             }
         });
     if let Err(e) = spawned {
-        crate::ipc::log(&format!("cannot start the Super key question: {e}"));
+        cosmic_ext_log::warning!(
+            "thread-failed",
+            "The question about the Super key could not start: {:?}",
+            e.kind()
+        );
     }
 }
 
@@ -141,7 +151,11 @@ fn open_settings() {
         return;
     };
     if let Err(e) = std::process::Command::new(exe).arg("settings").spawn() {
-        crate::ipc::log(&format!("cannot open Sextant Settings: {e}"));
+        cosmic_ext_log::error!(
+            "settings-start-failed",
+            "Sextant Settings could not be opened: {:?}",
+            e.kind()
+        );
     }
 }
 
@@ -208,7 +222,7 @@ pub fn ask_on(
         )
         .map_err(text)?;
     let _ = write(&asks_file(state), &(asks_so_far(state) + 1).to_string());
-    crate::ipc::log("asked whether Super should open Sextant");
+    cosmic_ext_log::debug!("super-key-asked", "asked whether Super should open Sextant");
     let (tx, rx) = std::sync::mpsc::channel();
     forward_signals(signals, owner.clone(), tx.clone());
     watch_owner(changes, tx);
@@ -287,12 +301,15 @@ fn wait_for_answer(
                 TAKE_ACTION => {
                     return match take(config, state) {
                         Ok(()) => {
-                            crate::ipc::log("Super now opens Sextant");
+                            cosmic_ext_log::info!("super-key", "Super now opens Sextant");
                             answered(state);
                             Ok(Answer::Taken)
                         }
-                        Err(e) => {
-                            crate::ipc::log(&format!("cannot change the Super key: {e}"));
+                        Err(_) => {
+                            cosmic_ext_log::error!(
+                                "super-key-failed",
+                                "The Super key could not be changed"
+                            );
                             Ok(Answer::Unanswered)
                         }
                     };
@@ -380,7 +397,11 @@ pub(crate) fn notifications<'a>(
 /// Records that the question has an answer: it is not asked again.
 fn answered(state: &Path) {
     if let Err(e) = write(&asked_file(state), "") {
-        crate::ipc::log(&format!("cannot record the Super key answer: {e}"));
+        cosmic_ext_log::warning!(
+            "super-key-unrecorded",
+            "The answer about the Super key could not be recorded: {:?}",
+            e.kind()
+        );
     }
 }
 

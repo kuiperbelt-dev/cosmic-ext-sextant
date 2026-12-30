@@ -176,7 +176,7 @@ vdesk start "$((width * scale))x$((height * scale))" > /dev/null
 outer=$(vdesk sh sh -c 'echo $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY')
 bus=$(vdesk sh sh -c 'echo $DBUS_SESSION_BUS_ADDRESS')
 # Everything inside runs with this environment and nothing of the caller's.
-own=(env -i HOME="$home" USER=someone PATH="$work/bin:/usr/bin:/bin" LANG=en_US.UTF-8 TZ=America/New_York
+own=(env -i KUIPERBELT_LOG=stderr HOME="$home" USER=someone PATH="$work/bin:/usr/bin:/bin" LANG=en_US.UTF-8 TZ=America/New_York
   DBUS_SESSION_BUS_ADDRESS="$bus" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$work/none"
   XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
   XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="$work/run")
@@ -204,7 +204,7 @@ start music "$(app_id Music)" "Evening playlist" 71
 start photos "$(app_id Photos)" "Summer album" 152
 sleep 2
 
-start "$bin" serve
+"${in_desktop[@]}" "$bin" serve >> "${sock%.sock}.log" 2>&1 < /dev/null & pids+=($!)
 for _ in $(seq 200); do [ -S "$sock" ] && break; sleep 0.05; done
 [ -S "$sock" ] || { echo "screenshots: the service did not start" >&2; exit 2; }
 log=${sock%.sock}.log

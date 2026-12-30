@@ -14,7 +14,6 @@ use rusqlite::{Connection, OpenFlags, params};
 
 use super::mime::{self, Content};
 use super::store::{MAX_AGE_MS, MAX_ENTRIES, Store};
-use crate::ipc::log;
 
 const APPLET_ID: &str = "io.github.cosmic_utils.cosmic-ext-applet-clipboard-manager";
 const APPLET_CACHE: &str = "cosmic-ext-applet-clipboard-manager";
@@ -118,7 +117,10 @@ pub fn import_applet(store: &mut Store, path: &Path, now: i64) -> Result<usize, 
         Some((pick.content, pick.mime, data, creation, favorite))
     });
     let n = store.add_many(items, now)?;
-    log(&format!("clipboard: applet import added {n} entries"));
+    cosmic_ext_log::debug!(
+        "clipboard-import",
+        "clipboard: applet import added {n} entries"
+    );
     Ok(n)
 }
 

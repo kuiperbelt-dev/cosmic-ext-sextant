@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::mime::{self, Content};
-use crate::ipc::log;
 
 /// Unpinned entries kept, newest first.
 pub const MAX_ENTRIES: usize = 500;
@@ -193,17 +192,18 @@ impl Store {
                     }
                 }
                 if !clean {
-                    log(&format!(
-                        "clipboard: {} in {} is not fully readable; keeping every saved blob",
-                        INDEX,
-                        dir.display()
-                    ));
+                    cosmic_ext_log::warning!(
+                        "clipboard-index-damaged",
+                        "The clipboard history is not fully readable; keeping every saved entry"
+                    );
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => clean = true,
-            Err(e) => log(&format!(
-                "clipboard: cannot read {INDEX}: {e}; keeping every saved blob"
-            )),
+            Err(e) => cosmic_ext_log::warning!(
+                "clipboard-index-damaged",
+                "The clipboard history cannot be read: {:?}; keeping every saved entry",
+                e.kind()
+            ),
         }
         entries.sort_by_key(|e| (e.time, e.id));
         let known: HashSet<u64> = entries.iter().map(|e| e.id).collect();

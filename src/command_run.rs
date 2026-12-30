@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::ipc::{log, now_us};
+use crate::ipc::now_us;
 use crate::notify;
 use crate::providers::programs::table::COMMAND_UNIT;
 
@@ -129,7 +129,7 @@ fn watch(file: PathBuf, limit: Duration, report: fn(&str, &str)) {
     while file.exists() {
         if started.elapsed() >= limit {
             let _ = std::fs::remove_file(&file);
-            log("the terminal did not run the command");
+            cosmic_ext_log::warning!("command-not-run", "The terminal did not run the command");
             report("Could not open a terminal", "");
             return;
         }
@@ -151,14 +151,21 @@ pub async fn open(command: String, token: Option<String>) {
     let file = match hand_over(&runtime_dir(), &command) {
         Ok(file) => file,
         Err(e) => {
-            log(&format!("cannot hand a command to a terminal: {e}"));
+            cosmic_ext_log::error!(
+                "command-failed",
+                "A command could not be handed to a terminal: {:?}",
+                e.kind()
+            );
             notify::say("Could not open a terminal", "");
             return;
         }
     };
     let argv = in_terminal(term, &shell(), &file.to_string_lossy());
     let Ok(exec) = shlex::try_join(argv.iter().map(String::as_str)) else {
-        log("cannot run a command holding a NUL byte");
+        cosmic_ext_log::error!(
+            "command-failed",
+            "A command holding a NUL byte cannot be run"
+        );
         return;
     };
     crate::launch::app(&exec, COMMAND_UNIT, false, token.as_deref()).await;
@@ -166,7 +173,11 @@ pub async fn open(command: String, token: Option<String>) {
         .name("terminal".into())
         .spawn(move || watch(file, TERMINAL_WAIT, notify::say))
     {
-        log(&format!("cannot watch the terminal: {e}"));
+        cosmic_ext_log::error!(
+            "command-failed",
+            "The terminal cannot be watched: {:?}",
+            e.kind()
+        );
     }
 }
 
@@ -179,7 +190,11 @@ pub fn sweep(dir: &Path) {
         if entry.file_name().to_string_lossy().starts_with(FILE_NAME)
             && let Err(e) = std::fs::remove_file(entry.path())
         {
-            log(&format!("cannot remove a left-over command: {e}"));
+            cosmic_ext_log::warning!(
+                "command-left-over",
+                "A left-over command could not be removed: {:?}",
+                e.kind()
+            );
         }
     }
 }
@@ -279,7 +294,11 @@ pub fn quiet(
         .name("command".into())
         .spawn(run)
     {
-        log(&format!("cannot run a command: {e}"));
+        cosmic_ext_log::error!(
+            "command-failed",
+            "A command could not be run: {:?}",
+            e.kind()
+        );
     }
 }
 

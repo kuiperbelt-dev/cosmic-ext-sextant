@@ -169,8 +169,8 @@ impl SecretService {
     }
 }
 
-fn log_error(what: &str, e: &zbus::Error) {
-    crate::ipc::log(&format!("keyring: {what} failed: {e}"));
+fn log_error(what: &str, _: &zbus::Error) {
+    cosmic_ext_log::warning!("keyring-failed", "The keyring did not {what}");
 }
 
 fn attributes(host: &str) -> HashMap<&str, &str> {

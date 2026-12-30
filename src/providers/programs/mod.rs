@@ -203,11 +203,12 @@ impl Reader {
                 program,
             })
             .collect::<Vec<_>>();
-        crate::ipc::log(&format!(
+        cosmic_ext_log::debug!(
+            "programs-read",
             "read {} programs among {icons} apps in {:.1} ms",
             list.len(),
             started.elapsed().as_secs_f64() * 1000.0
-        ));
+        );
         if let Ok(mut c) = self.cache.lock() {
             c.list = list;
             c.read_at = Some(Instant::now());

@@ -253,7 +253,11 @@ pub async fn run_process(run: Run, dir: Workdir, out: mpsc::Sender<Event>) {
         _ if answer.failed => {}
         status => {
             let message = if answer.last_error.is_empty() {
-                crate::ipc::log(&format!("ask: {} exited with {status:?}", run.name));
+                cosmic_ext_log::warning!(
+                    "ask-failed",
+                    "Ask AI: the tool ended with an error, code {:?}",
+                    status.as_ref().ok().and_then(|s| s.code())
+                );
                 format!("{} stopped with an error.", run.name)
             } else {
                 answer.last_error

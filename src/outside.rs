@@ -34,8 +34,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     self, Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1,
 };
 
-use crate::ipc::log;
-
 /// One surface under the launcher, on one screen.
 struct Sheet {
     surface: WlSurface,
@@ -202,8 +200,11 @@ pub unsafe fn start(
                 stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (e, rx)) });
             Some((backdrop, clicks))
         }
-        Err(e) => {
-            log(&format!("clicks outside: not listening: {e}"));
+        Err(_) => {
+            cosmic_ext_log::warning!(
+                "click-outside-failed",
+                "Clicks outside the launcher are not noticed"
+            );
             None
         }
     }
@@ -247,8 +248,11 @@ fn listen(
         .name("outside".into())
         .spawn(move || {
             loop {
-                if let Err(e) = queue.blocking_dispatch(&mut state) {
-                    log(&format!("clicks outside: stopped listening: {e}"));
+                if queue.blocking_dispatch(&mut state).is_err() {
+                    cosmic_ext_log::warning!(
+                        "click-outside-failed",
+                        "Clicks outside the launcher are no longer noticed"
+                    );
                     return;
                 }
             }

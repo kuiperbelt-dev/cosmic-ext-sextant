@@ -8,6 +8,7 @@
 //! [`STALE_AFTER`].
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,7 +21,6 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use super::ical::{self, Event};
 use super::recur;
 use super::vcard::{self, Contact};
-use crate::ipc::log;
 
 pub const REFRESH_EVERY: Duration = Duration::from_secs(10 * 60);
 pub const STALE_AFTER: Duration = Duration::from_secs(2 * 60);
@@ -244,6 +244,41 @@ fn read_calendar(
         .collect())
 }
 
+/// Logs how many accounts wait for a sign-in, when that number changes.
+fn say_stuck(accounts: usize) {
+    static SAID: AtomicUsize = AtomicUsize::new(0);
+    if SAID.swap(accounts, Ordering::Relaxed) == accounts {
+        return;
+    }
+    if accounts == 0 {
+        cosmic_ext_log::info!("signed-in", "No account waits for a new sign-in any more");
+    } else {
+        cosmic_ext_log::warning!(
+            "signin-needed",
+            "{accounts} account(s) wait for a new sign-in; Online Accounts can redo it"
+        );
+    }
+}
+
+/// Logs how many address books and calendars cannot be read, when that number changes.
+fn say_failed(sources: usize) {
+    static SAID: AtomicUsize = AtomicUsize::new(0);
+    if SAID.swap(sources, Ordering::Relaxed) == sources {
+        return;
+    }
+    if sources == 0 {
+        cosmic_ext_log::info!(
+            "sources-back",
+            "Every address book and calendar is read again"
+        );
+    } else {
+        cosmic_ext_log::warning!(
+            "sources-failed",
+            "{sources} address book(s) or calendar(s) cannot be read"
+        );
+    }
+}
+
 /// Reads every enabled address book and calendar. A source that fails is
 /// logged (by count, never by name) and skipped.
 pub fn fetch(conn: &Connection, zone: Tz, now: DateTime<Utc>) -> Result<Fetched, String> {
@@ -255,10 +290,7 @@ pub fn fetch(conn: &Connection, zone: Tz, now: DateTime<Utc>) -> Result<Fetched,
     let raw = raw_sources(conn)?;
     out.stuck = stuck_accounts(&raw);
     if !out.stuck.is_empty() {
-        log(&format!(
-            "accounts: {} account(s) wait for a new sign-in; Online Accounts can redo it",
-            out.stuck.len()
-        ));
+        say_stuck(out.stuck.len());
     }
     let readable = raw
         .iter()
@@ -267,26 +299,31 @@ pub fn fetch(conn: &Connection, zone: Tz, now: DateTime<Utc>) -> Result<Fetched,
         match kind {
             SourceKind::AddressBook => match read_book(conn, &uid) {
                 Ok(mut c) => out.contacts.append(&mut c),
-                Err(e) => {
+                Err(_) => {
                     failed += 1;
-                    log(&format!("accounts: an address book failed: {e}"));
+                    cosmic_ext_log::debug!(
+                        "addressbook-failed",
+                        "An address book could not be read"
+                    );
                 }
             },
             SourceKind::Calendar => match read_calendar(conn, &uid, zone, from, to) {
                 Ok(mut e) => raw_events.append(&mut e),
-                Err(e) => {
+                Err(_) => {
                     failed += 1;
-                    log(&format!("accounts: a calendar failed: {e}"));
+                    cosmic_ext_log::debug!("calendar-failed", "A calendar could not be read");
                 }
             },
         }
     }
     out.events = recur::expand(&raw_events, from, to);
-    log(&format!(
-        "accounts: read {} contacts, {} events, {failed} sources failed",
+    say_failed(failed);
+    cosmic_ext_log::debug!(
+        "accounts-read",
+        "Read {} contacts and {} events, {failed} sources failed",
         out.contacts.len(),
         out.events.len()
-    ));
+    );
     Ok(out)
 }
 
@@ -342,6 +379,7 @@ pub fn spawn(zone: fn() -> Tz) -> Handle {
         .spawn(move || {
             let mut conn: Option<Connection> = None;
             let mut last_attempt: Option<Instant> = None;
+            let mut down = false;
             loop {
                 let due = last_attempt.is_none_or(|t| t.elapsed() >= STALE_AFTER);
                 if due {
@@ -351,16 +389,26 @@ pub fn spawn(zone: fn() -> Tz) -> Handle {
                     }
                     match conn.as_ref().map(|c| fetch(c, zone(), Utc::now())) {
                         Some(Ok(f)) => {
+                            if std::mem::replace(&mut down, false) {
+                                cosmic_ext_log::info!(
+                                    "accounts-back",
+                                    "Contacts and calendar are read again"
+                                );
+                            }
                             let mut s = for_thread.lock().unwrap();
                             s.contacts = Arc::new(f.contacts);
                             s.events = Arc::new(f.events);
                             s.stuck = f.stuck;
                             s.version += 1;
                         }
-                        Some(Err(e)) => {
-                            log(&format!("accounts: Evolution Data Server unavailable: {e}"))
+                        Some(Err(_)) => {
+                            if !std::mem::replace(&mut down, true) {
+                                cosmic_ext_log::warning!("accounts-unavailable", "Contacts and calendar cannot be read: Evolution Data Server does not answer");
+                            }
                         }
-                        None => log("accounts: no session bus"),
+                        None => if !std::mem::replace(&mut down, true) {
+                            cosmic_ext_log::warning!("accounts-unavailable", "Contacts and calendar cannot be read: there is no session bus");
+                        },
                     }
                 }
                 // A poke arriving early is answered by the next lap's staleness check.
@@ -377,7 +425,11 @@ pub fn spawn(zone: fn() -> Tz) -> Handle {
             }
         });
     if let Err(e) = spawned {
-        log(&format!("accounts: cannot start the refresh thread: {e}"));
+        cosmic_ext_log::error!(
+            "thread-failed",
+            "Contacts and calendar cannot be read: no thread: {:?}",
+            e.kind()
+        );
     }
     Handle { shared, tx }
 }

@@ -13,16 +13,6 @@
 use std::io::BufRead;
 use std::time::Duration;
 
-mod ipc {
-    pub fn log(what: &str) {
-        let us = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_micros())
-            .unwrap_or(0);
-        eprintln!("[{us}] {what}");
-    }
-}
-
 #[allow(dead_code)]
 #[path = "../src/clipboard/kit.rs"]
 mod kit;

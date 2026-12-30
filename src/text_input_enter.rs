@@ -19,8 +19,6 @@ use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::{
 };
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{self, ZwpTextInputV3};
 
-use crate::ipc::log;
-
 struct Listener(mpsc::UnboundedSender<()>);
 
 /// One item for each "enter". The stream is empty on a compositor without text input.
@@ -35,12 +33,16 @@ pub unsafe fn enters(display: *mut c_void) -> impl Stream<Item = ()> + Send + 's
     let spawned = std::thread::Builder::new()
         .name("text-input".into())
         .spawn(move || {
-            if let Err(e) = listen(Connection::from_backend(backend), tx) {
-                log(&format!("text input: not listening: {e}"));
+            if listen(Connection::from_backend(backend), tx).is_err() {
+                cosmic_ext_log::warning!("text-input-failed", "Text input is not watched");
             }
         });
     if let Err(e) = spawned {
-        log(&format!("text input: cannot start a thread: {e}"));
+        cosmic_ext_log::warning!(
+            "text-input-failed",
+            "Text input is not watched: no thread: {:?}",
+            e.kind()
+        );
     }
     stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|e| (e, rx)) })
 }

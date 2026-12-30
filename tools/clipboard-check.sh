@@ -45,7 +45,7 @@ vdesk start >/dev/null
 say "vdesk $VDESK_NAME up"
 mkfifo "$WORK/in"
 STORE=$WORK/data/cosmic-ext-sextant/clipboard
-vdesk run sh -c "exec '$BIN' '$STORE' < '$WORK/in' >> '$WORK/out' 2> '$WORK/err'"
+vdesk run sh -c "KUIPERBELT_LOG=stderr exec '$BIN' '$STORE' < '$WORK/in' >> '$WORK/out' 2> '$WORK/err'"
 exec 3>"$WORK/in"
 for _ in $(seq 50); do grep -aq '^ready' "$WORK/out" 2>/dev/null && break; sleep 0.1; done
 grep -aq '^ready' "$WORK/out" || { bad "the watcher did not start"; cat "$WORK/err"; exit 1; }

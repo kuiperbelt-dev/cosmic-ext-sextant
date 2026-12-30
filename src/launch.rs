@@ -47,7 +47,6 @@ pub async fn app(exec: &str, id: &str, in_terminal: bool, token: Option<&str>) {
     };
     let report = Report {
         summary: did_not_open(&name),
-        private: Vec::new(),
     };
     start(&argv, id, report, token).await;
 }
@@ -77,10 +76,7 @@ pub async fn run(argv: &[String], token: Option<&str>) {
         _ if argv.get(1).is_some_and(|a| a == "settings") => did_not_open("Settings"),
         other => did_not_open(other),
     };
-    let report = Report {
-        summary,
-        private: Vec::new(),
-    };
+    let report = Report { summary };
     start(argv, &program, report, token).await;
 }
 
@@ -106,10 +102,7 @@ pub async fn open(target: &str, token: Option<&str>) {
             could_not_open(target),
         ),
     };
-    let report = Report {
-        summary,
-        private: vec![target.to_string()],
-    };
+    let report = Report { summary };
     start(&argv, &id, report, token).await;
 }
 

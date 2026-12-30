@@ -172,7 +172,6 @@ impl Provider for Web {
                 argv: browser.search(text),
                 app_id: browser.id.clone(),
                 name: browser.name,
-                text: text.to_string(),
             },
             (Some(_), None) => Outcome::Nothing,
             (None, _) => Outcome::Spawn(vec!["xdg-open".into(), item.key.clone()]),

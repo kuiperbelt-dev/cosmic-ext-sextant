@@ -319,16 +319,16 @@ pub fn fallback_argv(path: &Path) -> Vec<String> {
 pub fn show(path: &Path) {
     let error = match show_over_dbus(path) {
         Ok(()) => {
-            crate::ipc::log("previewer: ShowFile sent");
+            cosmic_ext_log::debug!("previewer", "previewer: ShowFile sent");
             return;
         }
         Err(e) => e,
     };
     if !service_absent(&error) {
-        crate::ipc::log(&format!("previewer answered with an error: {error}"));
+        cosmic_ext_log::error!("preview-failed", "The previewer answered with an error");
         return;
     }
-    crate::ipc::log(&format!("previewer is not running ({error}); spawning it"));
+    cosmic_ext_log::debug!("previewer", "previewer is not running; spawning it");
     let argv = fallback_argv(path);
     let started = std::process::Command::new(&argv[0])
         .args(&argv[1..])
@@ -341,7 +341,11 @@ pub fn show(path: &Path) {
             // Reaped so it does not linger as a zombie.
             std::thread::spawn(move || child.wait());
         }
-        Err(e) => crate::ipc::log(&format!("could not start {PROGRAM}: {e}")),
+        Err(e) => cosmic_ext_log::error!(
+            "preview-failed",
+            "The previewer could not be started: {:?}",
+            e.kind()
+        ),
     }
 }
 

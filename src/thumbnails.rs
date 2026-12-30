@@ -794,7 +794,9 @@ pub fn resolve(
     let mut usable = thumbnailers_for(specs, &mime).peekable();
     usable.peek()?;
     generate(cfg, usable, path, size)
-        .inspect_err(|e| crate::ipc::log(&format!("thumbnail: {e}")))
+        .inspect_err(|_| {
+            cosmic_ext_log::debug!("thumbnail-failed", "a thumbnail could not be made")
+        })
         .ok()
 }
 

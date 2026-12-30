@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use zbus::blocking::Connection;
 use zbus::zvariant::Value;
 
-use crate::ipc::log;
 use crate::superkey::{self, Event, notifications};
 
 const APP: &str = crate::app::APP_ID;
@@ -30,8 +29,8 @@ fn post(conn: &Connection, summary: &str, body: &str, actions: Vec<&str>) -> zbu
 /// Posts a notification.
 pub fn say(summary: &str, body: &str) {
     let sent = Connection::session().and_then(|conn| post(&conn, summary, body, Vec::new()));
-    if let Err(e) = sent {
-        log(&format!("cannot post a notification: {e}"));
+    if sent.is_err() {
+        cosmic_ext_log::warning!("notification-failed", "A notification could not be shown");
     }
 }
 
@@ -41,8 +40,8 @@ pub fn say(summary: &str, body: &str) {
 pub fn ask(summary: &str, body: &str, action: &str, show: impl Fn() -> bool) -> bool {
     let asked = Connection::session()
         .and_then(|conn| ask_on(&conn, summary, body, action, ANSWERED_FOR, show));
-    asked.unwrap_or_else(|e| {
-        log(&format!("cannot post a notification: {e}"));
+    asked.unwrap_or_else(|_| {
+        cosmic_ext_log::warning!("notification-failed", "A notification could not be shown");
         false
     })
 }
@@ -87,8 +86,11 @@ fn ask_on(
 fn close(conn: &Connection, id: u32) -> bool {
     let closed: zbus::Result<()> =
         notifications(conn).and_then(|p| p.call("CloseNotification", &(id,)));
-    if let Err(e) = closed {
-        log(&format!("cannot take a notification down: {e}"));
+    if closed.is_err() {
+        cosmic_ext_log::debug!(
+            "notification-failed",
+            "a notification could not be taken down"
+        );
     }
     false
 }

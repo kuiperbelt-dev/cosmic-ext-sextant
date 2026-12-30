@@ -57,12 +57,18 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::time::{Duration, Instant};
 
-use ipc::{Command, log, now_us};
+use ipc::{Command, now_us};
 
 const USAGE: &str = "usage: cosmic-ext-sextant serve | toggle | show | hide | quit | preview | settings | about | --version";
 
 fn main() {
     let arg = std::env::args().nth(1);
+    match arg.as_deref() {
+        Some("serve" | "settings" | "about") => {
+            cosmic_ext_log::start("cosmic-ext-sextant", env!("CARGO_PKG_VERSION"));
+        }
+        _ => cosmic_ext_log::start_quietly("cosmic-ext-sextant", env!("CARGO_PKG_VERSION")),
+    }
     if !carried::take_over(arg.as_deref()) {
         return;
     }
@@ -89,7 +95,12 @@ fn main() {
         }
     };
     if let Err(e) = result {
-        log(&format!("error: {e}"));
+        match e.downcast_ref::<std::io::Error>() {
+            Some(e) => {
+                cosmic_ext_log::error!("command-failed", "The command failed: {:?}", e.kind());
+            }
+            None => cosmic_ext_log::error!("command-failed", "The command failed"),
+        }
         std::process::exit(1);
     }
 }
@@ -97,10 +108,10 @@ fn main() {
 /// Exits with one plain sentence when there is no Wayland compositor to draw on, instead of
 /// letting the toolkit panic.
 fn require_compositor() {
-    if let Err(e) = wayland_client::Connection::connect_to_env() {
-        say!(
-            "cosmic-ext-sextant: no Wayland desktop to show the launcher on ({e}). Run it \
-             inside a COSMIC session."
+    if wayland_client::Connection::connect_to_env().is_err() {
+        cosmic_ext_log::error!(
+            "no-desktop",
+            "No Wayland desktop to show the launcher on. Run Sextant inside a COSMIC session."
         );
         std::process::exit(1);
     }
@@ -111,10 +122,10 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // Claim the socket before the UI starts: a second `serve` (autostart and a
     // Super press racing at login) exits here instead of orphaning the first.
     let Some((_claim, listener)) = ipc::claim(&ipc::socket_path())? else {
-        log("a service is already running");
+        cosmic_ext_log::debug!("already-running", "a service is already running");
         return Ok(());
     };
-    log_to_file_unless_terminal();
+    remove_old_log();
     command_run::sweep(&command_run::runtime_dir());
     ipc::set_listener(listener);
     let settings = cosmic::app::Settings::default()
@@ -142,7 +153,8 @@ fn quit() -> Result<(), Box<dyn std::error::Error>> {
     let deadline = Instant::now() + QUIT_TIMEOUT;
     while UnixStream::connect(&path).is_ok() {
         if Instant::now() > deadline {
-            return Err("the service did not stop".into());
+            cosmic_ext_log::error!("quit-failed", "The service did not stop");
+            std::process::exit(1);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -200,7 +212,7 @@ fn preview() -> bool {
 }
 
 fn start_service() -> std::io::Result<()> {
-    log("no service running; starting one");
+    cosmic_ext_log::debug!("starting-service", "no service running; starting one");
     let exe = std::env::current_exe()?;
     std::process::Command::new(exe)
         .arg("serve")
@@ -212,24 +224,10 @@ fn start_service() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sends the service's stdout and stderr to the log beside the socket, however it
-/// was started (session autostart, a client, by hand), unless a terminal is watching.
-fn log_to_file_unless_terminal() {
-    use std::io::IsTerminal;
-    use std::os::fd::AsRawFd;
-    if std::io::stderr().is_terminal() {
-        return;
-    }
-    let path = ipc::socket_path().with_extension("log");
-    match std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-    {
-        Ok(file) => unsafe {
-            libc::dup2(file.as_raw_fd(), libc::STDOUT_FILENO);
-            libc::dup2(file.as_raw_fd(), libc::STDERR_FILENO);
-        },
-        Err(e) => log(&format!("can't open {}: {e}", path.display())),
+/// Removes the log file that earlier versions kept beside the default socket. A service on a socket
+/// of its own leaves it alone.
+fn remove_old_log() {
+    if std::env::var_os("SEXTANT_SOCKET").is_none() {
+        let _ = std::fs::remove_file(ipc::socket_path().with_extension("log"));
     }
 }
