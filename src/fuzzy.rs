@@ -19,6 +19,11 @@ pub const PREFIX_BONUS: u32 = 1000;
 pub const TYPO_WHOLE: u32 = 40;
 /// And when only the word's beginning was typed.
 pub const TYPO_BEGINNING: u32 = 20;
+/// What a name scores whose word was typed without its first letters: below
+/// every other strict match, above every typo.
+const MISSED_START: u32 = TYPO_WHOLE + 1;
+/// How many first letters may be missing.
+const MOST_MISSED: usize = 2;
 /// The shortest query word forgiven a typo; shorter ones are close to too much.
 const TYPO_MIN_CHARS: usize = 4;
 /// And the shortest matched against a word's beginning: four letters with one
@@ -28,6 +33,12 @@ const TYPO_MIN_BEGINNING_CHARS: usize = 5;
 /// Whether `score` is a typo match's. Zero marks rows that aren't matched at all.
 pub fn is_typo(score: u32) -> bool {
     (1..=TYPO_WHOLE).contains(&score)
+}
+
+/// Whether `score` is a match on letters that were not typed right: by typo or
+/// without the first ones.
+pub fn is_guess(score: u32) -> bool {
+    (1..=MISSED_START).contains(&score)
 }
 
 /// [`TYPO_WHOLE`] or [`TYPO_BEGINNING`], whichever band a typo score is in.
@@ -265,7 +276,29 @@ impl Fuzzy {
         let s = q
             .pattern
             .score(Utf32Str::new(text, &mut self.buf), &mut self.matcher)?;
-        (s >= q.floor).then_some(s.max(TYPO_WHOLE + 1))
+        (s >= q.floor).then_some(s.max(MISSED_START + 1))
+    }
+
+    /// Whether the query is a word of `name` typed without its first one or two
+    /// letters: "elescope" for "Telescope", or the beginning of one.
+    fn lacks_first_letters(&mut self, q: &Prepared, name: &str) -> bool {
+        let letters = q.lower.chars().count();
+        if letters < TYPO_MIN_CHARS || q.lower.chars().any(char::is_numeric) {
+            return false;
+        }
+        let plain = q.lower.chars().all(|c| normalize(c) == c);
+        let fold = |c| to_lower_case(if plain { normalize(c) } else { c });
+        self.buf.clear();
+        self.buf.extend(name.chars().map(fold));
+        self.buf.split(|c| !c.is_alphanumeric()).any(|word| {
+            (1..=MOST_MISSED).any(|n| {
+                let rest = word.iter().skip(n).copied();
+                let whole = word.len() == n + letters;
+                (whole || letters >= TYPO_MIN_BEGINNING_CHARS)
+                    && word.len() >= n + letters
+                    && rest.take(letters).eq(q.lower.chars())
+            })
+        })
     }
 
     /// The typo match of a name: [`TYPO_WHOLE`] or [`TYPO_BEGINNING`].
@@ -293,9 +326,12 @@ impl Fuzzy {
 
     /// Like [`score`](Self::score) for an item's own name: counts double, plus
     /// [`PREFIX_BONUS`] when the name starts with the query. A name that doesn't
-    /// match strictly may still match by typo.
+    /// match strictly may still match without its first letters, or by typo.
     pub fn name_score(&mut self, q: &Prepared, name: &str) -> Option<u32> {
         let Some(s) = self.score(q, name) else {
+            if self.lacks_first_letters(q, name) {
+                return Some(MISSED_START);
+            }
             return self.typo_score(q, name);
         };
         let prefix = if name.to_lowercase().starts_with(&q.lower) {

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use cosmic::widget::icon;
 
 use super::{Item, Kind, Outcome, Preview, Provider, ProviderId, apps, windows};
-use crate::fuzzy::{Fuzzy, is_typo};
+use crate::fuzzy::{Fuzzy, is_guess};
 use table::Program;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,7 +305,7 @@ fn rows(fuzzy: &mut Fuzzy, list: &[Listed], words: &Words) -> Vec<Item> {
                         best = best.max(fuzzy.score(q, alias));
                     }
                     // A guess is not good enough to stop a program.
-                    let best = best.filter(|&s| !is_typo(s))?;
+                    let best = best.filter(|&s| !is_guess(s))?;
                     best + if p.app { APP_RANK } else { 0 }
                 }
                 None if !p.app => return None,
