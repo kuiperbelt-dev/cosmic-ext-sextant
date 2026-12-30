@@ -1,14 +1,13 @@
 //! Starts programs detached from the service, each app in its own systemd scope,
-//! `app-cosmic-<id>-<pid>.scope`, the name `providers::programs` reads back. `token` is
+//! `app-cosmic-<id>-<time>.scope`, the name `providers::programs` reads back. `token` is
 //! the xdg-activation token that lets what starts come to the front. A start that fails
 //! is said in a notification.
 
 use std::path::Path;
 use std::process::Command;
 
-use zbus::zvariant::{OwnedValue, Value};
-
 use crate::browser::Places;
+use crate::command_run;
 use crate::watch::{self, Report};
 
 /// What runs for a desktop entry's Exec line, inside `terminal` when the entry asks for
@@ -166,8 +165,17 @@ fn handler(target: &str) -> Option<Handler> {
     })
 }
 
-/// Starts `argv`, as it is, in the scope of the app `id`, and watches its start.
+/// Starts `argv`, as it is, in a scope of the app `id`, and watches its start.
 pub async fn start(argv: &[String], id: &str, report: Report, token: Option<&str>) {
+    let mut argv = argv.to_vec();
+    // A program that is not there is started without a scope: that fails with its own reason.
+    if command_run::has_systemd() && argv.first().is_some_and(|p| command_run::on_path(p)) {
+        let unit = format!("app-cosmic-{}-{}.scope", unit_id(id), crate::ipc::now_us());
+        argv.splice(
+            0..0,
+            command_run::in_scope(&unit, "Application launched by COSMIC"),
+        );
+    }
     let Some((program, args)) = argv.split_first() else {
         return;
     };
@@ -176,50 +184,16 @@ pub async fn start(argv: &[String], id: &str, report: Report, token: Option<&str
     crate::activation::with_token(&mut command, token);
     let tell = |summary: &str, body: &str| crate::notify::say(summary, body);
     // The notification's call blocks: none of it belongs on the async threads.
-    let id_owned = id.to_string();
-    let pid =
-        tokio::task::spawn_blocking(move || watch::spawn(command, report, watch::WINDOW, tell))
-            .await
-            .ok()
-            .flatten();
-    let Some(pid) = pid else {
-        return;
-    };
-    let id = id_owned;
-    if let Ok(session) = zbus::Connection::session().await
-        && let Ok(systemd) = SystemdProxy::new(&session).await
-    {
-        let property = |name: &str, value: Value<'_>| {
-            Some((name.to_string(), OwnedValue::try_from(value).ok()?))
-        };
-        let properties: Vec<(String, OwnedValue)> = [
-            property("Description", Value::from("Application launched by COSMIC")),
-            property("PIDs", Value::from(vec![pid])),
-            property("CollectMode", Value::from("inactive-or-failed")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let unit = format!("app-cosmic-{id}-{pid}.scope");
-        let _ = systemd
-            .start_transient_unit(&unit, "fail", &properties, &[])
-            .await;
-    }
+    let _ = tokio::task::spawn_blocking(move || watch::spawn(command, report, watch::WINDOW, tell))
+        .await;
 }
 
-#[zbus::proxy(
-    interface = "org.freedesktop.systemd1.Manager",
-    default_service = "org.freedesktop.systemd1",
-    default_path = "/org/freedesktop/systemd1"
-)]
-trait Systemd {
-    async fn start_transient_unit(
-        &self,
-        name: &str,
-        mode: &str,
-        properties: &[(String, OwnedValue)],
-        aux: &[(String, Vec<(String, OwnedValue)>)],
-    ) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+/// `id` with what a unit's name cannot hold replaced.
+fn unit_id(id: &str) -> String {
+    id.replace(
+        |c: char| !(c.is_ascii_alphanumeric() || ":-_.".contains(c)),
+        "_",
+    )
 }
 
 #[cfg(test)]

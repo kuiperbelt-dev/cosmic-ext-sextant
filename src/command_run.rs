@@ -106,7 +106,8 @@ pub(crate) fn cosmic_terminal(config_home: &Path) -> Option<String> {
         .map(|(_, command)| command)
 }
 
-fn on_path(program: &str) -> bool {
+/// Whether `program`, a name or a full path, is there to be run.
+pub fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
@@ -213,27 +214,33 @@ fn by_argument(shell: &str) -> bool {
     BY_ARGUMENT.contains(&shell.rsplit('/').next().unwrap_or(shell))
 }
 
+/// What to put before a command line so that it runs in the scope `unit`, of which it is a part
+/// from its first instruction on: whatever it starts is in there too.
+pub fn in_scope(unit: &str, description: &str) -> Vec<String> {
+    let mut argv = [
+        "systemd-run",
+        "--user",
+        "--scope",
+        "--quiet",
+        "--collect",
+        // A `$` belongs to the command.
+        "--expand-environment=no",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    argv.push(format!("--unit={unit}"));
+    // Without one, systemd logs the command line as the unit's description.
+    argv.push(format!("--description={description}"));
+    argv.push("--".to_string());
+    argv
+}
+
 /// The command line that runs a quiet command, which reads it from the environment; in the
 /// scope `unit` of its own when there is one.
 fn quiet_argv(shell: &str, command: &str, unit: Option<&str>) -> Vec<String> {
     let mut argv: Vec<String> = Vec::new();
     if let Some(unit) = unit {
-        argv.extend(
-            [
-                "systemd-run",
-                "--user",
-                "--scope",
-                "--quiet",
-                "--collect",
-                // The command's `$` belongs to the shell.
-                "--expand-environment=no",
-                // Without one, systemd logs the command line as the unit's description.
-                "--description=Sextant command",
-            ]
-            .map(str::to_string),
-        );
-        argv.push(format!("--unit={unit}"));
-        argv.push("--".to_string());
+        argv.extend(in_scope(unit, "Sextant command"));
     }
     let name = shell.rsplit('/').next().unwrap_or(shell);
     let script = if by_argument(shell) {
@@ -248,13 +255,15 @@ fn quiet_argv(shell: &str, command: &str, unit: Option<&str>) -> Vec<String> {
     argv
 }
 
+/// Whether the user's systemd can be reached.
+pub fn has_systemd() -> bool {
+    runtime_dir().join("systemd/private").exists()
+}
+
 /// A name for a command's own scope, when the user's systemd can be reached: the command
 /// then outlives Sextant's service and can be stopped on its own.
 fn own_scope() -> Option<String> {
-    runtime_dir()
-        .join("systemd/private")
-        .exists()
-        .then(|| format!("app-{COMMAND_UNIT}-{}.scope", now_us()))
+    has_systemd().then(|| format!("app-{COMMAND_UNIT}-{}.scope", now_us()))
 }
 
 /// Runs `command` through the user's shell with no terminal, on a thread of its own.
