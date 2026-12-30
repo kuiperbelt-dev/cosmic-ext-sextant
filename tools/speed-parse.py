@@ -25,8 +25,8 @@ TRACE = re.compile(r"^\[+(\d\d):(\d\d):(\d\d)\.(\d{6})\]\s+(.*)$")
 SERVICE = re.compile(r"^\[(\d{13,})\]\s+(.*)$")
 ATTACH = re.compile(r"-> wl_surface#(\d+)\.attach\(wl_buffer#")
 CREATE = re.compile(r"-> wl_compositor#\d+\.create_surface\(new id wl_surface#(\d+)\)")
-# The click-outside backdrop: its surface is made before the launcher's.
-BACKDROP = re.compile(r"\.get_layer_surface\(new id \S+ wl_surface#(\d+), .*\.outside\"\)")
+# The click-outside backdrop and the surfaces that measure the screens are made before the launcher's.
+BACKDROP = re.compile(r"\.get_layer_surface\(new id \S+ wl_surface#(\d+), .*\.(?:outside|probe)\"\)")
 KEY_PRESS = re.compile(r"wl_keyboard#\d+\.key\((\d+), \d+, \d+, 1\)")
 # A press with no applied query this long after it changed nothing (a
 # modifier) and is dropped. The gate types only keys that change the text, and
