@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use cosmic::app::Task;
 
-use super::{Message, Sextant};
+use super::{Message, Sextant, selection_after_late_rows};
+use crate::providers::Kind;
 use crate::providers::app_search::{self, Bus, Found, Resting, Searchable};
 
 #[derive(Default)]
@@ -71,8 +72,20 @@ impl Sextant {
             && self.open_with.is_none()
             && self.ai.is_none()
             && self.confirm.is_none();
-        if listing && !found.is_empty() {
-            app_search::place(&mut self.results, self.selected, app, found);
+        if !listing || found.is_empty() {
+            return;
+        }
+        // As a late file does: a row takes the selection from the AI or web row until the
+        // user moves.
+        let fallback = !self.moved
+            && self
+                .results
+                .get(self.selected)
+                .is_some_and(|i| matches!(i.kind, Kind::Ask | Kind::Web));
+        let held = (!fallback).then_some(self.selected);
+        app_search::place(&mut self.results, held, app, found);
+        if fallback {
+            self.selected = selection_after_late_rows(&self.results, None, self.moved);
         }
     }
 

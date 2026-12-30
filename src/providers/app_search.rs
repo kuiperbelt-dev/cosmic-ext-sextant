@@ -426,9 +426,10 @@ fn listed(results: &[Item], found: &Found) -> bool {
     })
 }
 
-/// Lists `app`'s answer without moving anything at or above the selected row: above the AI
-/// and web rows while the selection is above them, else at the end.
-pub fn place(results: &mut Vec<Item>, selected: usize, app: &Searchable, found: Vec<Found>) {
+/// Lists `app`'s answer. With `held`, the row the selection stays on, nothing at or above it
+/// moves: the rows go above the AI and web rows while it is above them, else at the end.
+/// Without one they go above the AI and web rows.
+pub fn place(results: &mut Vec<Item>, held: Option<usize>, app: &Searchable, found: Vec<Found>) {
     let mut before: Vec<&str> = Vec::new();
     for row in results.iter() {
         if let Kind::FromApp(name) = row.kind
@@ -455,13 +456,17 @@ pub fn place(results: &mut Vec<Item>, selected: usize, app: &Searchable, found: 
         })
         .collect();
     let last = |k: Kind| matches!(k, Kind::Ask | Kind::Web);
-    let at = if results.get(selected).is_some_and(|i| last(i.kind)) {
+    let on_last = held
+        .and_then(|i| results.get(i))
+        .is_some_and(|i| last(i.kind));
+    let at = if on_last {
         results.len()
     } else {
+        let from = held.map_or(0, |i| i + 1);
         results
             .iter()
             .enumerate()
-            .position(|(i, row)| i > selected && last(row.kind))
+            .position(|(i, row)| i >= from && last(row.kind))
             .unwrap_or(results.len())
     };
     results.splice(at..at, rows);

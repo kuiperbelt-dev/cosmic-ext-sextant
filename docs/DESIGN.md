@@ -408,8 +408,9 @@ in `gnome-shell/search-providers` and `org.gnome.Shell.SearchProvider2` on the s
 - Asked from three letters, 150 ms after typing rests, all apps at once, in the unfiltered list
   only. Each has 2 s for its answer, its start included; one that fails or is late is not asked for
   30 s. Answers to an older query are dropped.
-- Rows are listed under the app's name, above the AI and web rows. They never take the selection or
-  move anything at or above it: with the web row selected they are listed below it.
+- Rows are listed under the app's name, above the AI and web rows. As with a late file, until the
+  user moves, they take the selection from the AI or web row. Any other selected row stays
+  selected, and nothing at or above it moves.
 - Asking can start programs, so only `dev.kuiperbelt.*` apps are on by default (unless their file
   says `DefaultDisabled`); Settings lists every app with a switch.
 - A result already listed by Sextant (a file at the same place, or a file, contact, event or window
