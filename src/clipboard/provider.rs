@@ -183,10 +183,7 @@ impl Clipboard {
             }
             if let Some(q) = &q {
                 let hay = match e.content {
-                    // Its name as shown finds it too.
-                    Content::Image => {
-                        format!("{} {IMAGE_WORDS} {}", e.preview, word!("clip-image"))
-                    }
+                    Content::Image => image_hay(&e.preview),
                     _ => e.preview.clone(),
                 };
                 if self.fuzzy.score(q, &hay).is_none() {
@@ -293,6 +290,18 @@ fn excerpt(text: &str) -> Vec<String> {
 
 fn id_of(key: &str) -> Option<u64> {
     key.strip_prefix("clip:")?.parse().ok()
+}
+
+/// What a copied image is found by. Its name as shown finds it too, where that is not
+/// among the stored words.
+fn image_hay(preview: &str) -> String {
+    let hay = format!("{preview} {IMAGE_WORDS}");
+    let shown = word!("clip-image");
+    if hay.to_lowercase().contains(&shown.to_lowercase()) {
+        hay
+    } else {
+        format!("{hay} {shown}")
+    }
 }
 
 /// Whether a clipboard row is pinned, and the same row with that flipped, for
