@@ -74,6 +74,13 @@
   </provides>
 
   <releases>
+    <release version="0.10.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Ask AI shows a turning spinner beside "Thinking…" until the answer starts</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.10.0" date="2026-12-30">
       <description>
         <ul>

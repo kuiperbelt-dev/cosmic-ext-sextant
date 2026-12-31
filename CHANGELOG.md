@@ -1,6 +1,6 @@
 # Sextant changelog
 
-## Unreleased
+## 0.10.1 (2026-12-31)
 
 - Ask AI shows a turning spinner beside "Thinking…" until the answer starts.
 
