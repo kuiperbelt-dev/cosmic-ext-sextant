@@ -648,7 +648,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         let found = loop {
             let got = files.search("walrus").blocking_recv().unwrap_or_default();
-            if !got.is_empty() || Instant::now() > deadline {
+            if !(got.is_empty() || files.recent().is_empty()) || Instant::now() > deadline {
                 break got;
             }
             std::thread::sleep(Duration::from_millis(20));

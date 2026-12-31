@@ -196,7 +196,11 @@ mod tests {
         assert!(first.is_some());
         assert!(claim(&sock).unwrap().is_none(), "two services at once");
         drop(first);
-        let again = claim(&sock).unwrap();
+        // A child that another test is starting holds a copy of the lock until it runs its own program.
+        let again = (0..100).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            claim(&sock).unwrap()
+        });
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(
             again.is_some(),
