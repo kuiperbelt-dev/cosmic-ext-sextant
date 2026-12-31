@@ -2782,7 +2782,17 @@ fn ai_panel(ai: &AiAnswer) -> Element<'_, Message> {
                 error = e.as_str()
             )))
             .into(),
-        (None, true, false) => widget::text::body(word!("ask-thinking")).into(),
+        (None, true, false) => widget::Row::new()
+            .spacing(cosmic::theme::spacing().space_xxs)
+            .align_y(cosmic::iced::Alignment::Center)
+            // Whole pixels above and below in the 21 px line: between two pixels the
+            // turning arc leaves a dash behind.
+            .push(
+                widget::container(widget::indeterminate_circular().size(16.0))
+                    .padding([2, 0, 3, 0]),
+            )
+            .push(widget::text::body(word!("ask-thinking")))
+            .into(),
         (None, true, true) => widget::text::body(word!("ask-no-answer")).into(),
         (None, false, _) => widget::text::body(ai.text.as_str()).into(),
     };
