@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_crash_is_told_and_a_stop_is_not() {
-        assert!(run(sh("kill -SEGV $$"), SOON).1.is_some());
+        assert!(run(sh("ulimit -c 0; kill -SEGV $$"), SOON).1.is_some());
         assert_eq!(run(sh("kill -TERM $$"), SOON).1, None);
     }
 }
