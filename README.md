@@ -2,7 +2,7 @@
 
 # Sextant
 
-The search box you miss from your Mac or Windows PC, on steroids. Open an app or a file, run a quick command, do some math, get back what you copied an hour ago or ask your AI a question, without taking your hands off the keyboard.
+A search box on steroids for your desktop. Find and open apps, windows and files, search the web and your clipboard history, do math, run commands, or ask your AI a question.
 
 [Manual](https://kuiperbelt.dev/sextant/manual/) · [kuiperbelt.dev/sextant](https://kuiperbelt.dev/sextant/) · [What's new](CHANGELOG.md)
 
