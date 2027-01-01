@@ -296,10 +296,16 @@ Plus, beyond Spotlight:
 - Commands an app brings in a small file of its own can later be read into the same entries.
 - A command is listed only when what it drives is there, looked for off the UI thread at start
   and on each show. Jotmark's `--help` is read once for each version of the program file.
-- A line such as "note buy milk" lists that one row, and no other provider sees the text. What is
-  typed in a step is not kept in the searches, the picks or the log.
-- A save is waited for, 5 s. The launcher closes on success; on failure it stays with the text.
-  One that is late is left running.
+- A line such as "remind me call anna" lists that one row. "note …" and "remind …" also list the
+  apps, actions and files that match the whole line. Neither goes to web search, AI, app search,
+  contacts, calendar or windows, also before the probe has answered. Which words stand alone is
+  in the translation files.
+- What is typed in a step goes to no provider and is not kept in the searches, the picks or the
+  log.
+- A save is waited for, 5 s, and the text cannot be edited meanwhile. The launcher closes on
+  success. One that is late is left running.
+- Note and reminder text that was not saved is held in memory for a minute and comes back,
+  selected, when its command is opened again. Super always opens the ordinary search.
 - Sound outputs are the `pw-dump` nodes of class `Audio/Sink`, named as COSMIC Settings names
   them. The internal sinks behind split outputs have the class `Audio/Sink/Internal` and are
   left out.

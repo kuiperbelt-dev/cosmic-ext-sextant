@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-use super::{Context, Def, Job, OneLine, Step, Work, found_on_path, output, row};
+use super::{Context, Def, Job, OneLine, Step, Work, output, row};
+use crate::command_run::on_path;
 use crate::engine::Engine;
 use crate::layout::Enter;
 use crate::providers::{Item, Outcome};
@@ -19,10 +20,11 @@ pub(super) const COMMAND: Def = Def {
     title: || word!("command-remind"),
     keywords: || word!("command-remind-keywords"),
     icon: "appointment-soon",
-    probe: || found_on_path(LISTASTIC).is_some(),
-    claims: |_| false,
+    probe: || on_path(LISTASTIC),
+    keeps: true,
     one_line: Some(OneLine {
         words: || word!("command-remind-words"),
+        alone: || word!("command-remind-words-alone"),
         row: |text| reminder(text, None),
     }),
     open: |_: &Context| Box::new(Remind::default()),

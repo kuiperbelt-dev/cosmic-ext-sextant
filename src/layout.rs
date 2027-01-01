@@ -323,7 +323,7 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::Example => Some(Section::Examples),
         // Listed only before anything is typed, where the list has no headers.
         Kind::Search => None,
-        Kind::StepRow => None,
+        Kind::StepRow => Some(Section::Actions),
         Kind::FromApp(name) => Some(Section::FromApp(name)),
     }
 }

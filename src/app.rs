@@ -155,7 +155,7 @@ pub enum Message {
     Token(u64, Option<String>),
     Done,
     /// A provider finished loading in the background.
-    Loaded(Loaded),
+    Loaded(Handoff<Box<dyn Provider + Send>>),
 }
 
 /// Something a message carries that cannot be copied. Taken once.
@@ -184,16 +184,6 @@ impl<T> Clone for Handoff<T> {
 impl<T> std::fmt::Debug for Handoff<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Handoff")
-    }
-}
-
-/// A provider handed from a loading task to the app. Taken once.
-#[derive(Clone)]
-pub struct Loaded(std::sync::Arc<std::sync::Mutex<Option<Box<dyn Provider + Send>>>>);
-
-impl std::fmt::Debug for Loaded {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Loaded")
     }
 }
 
@@ -298,10 +288,10 @@ pub struct Sextant {
     step: Option<stepping::Session>,
     step_n: u64,
     step_context: crate::steps::Context,
-    /// A step closed by a click outside, for the next show.
-    closed_step: Option<stepping::Closed>,
-    /// A program being waited for, and what to say after one that failed.
-    waiting: Option<stepping::Waiting>,
+    /// Text typed for a command and not saved, by the command's id.
+    drafts: stepping::Drafts,
+    /// The programs being waited for, and what to say after one that failed.
+    waiting: Vec<stepping::Waiting>,
     wait_n: u64,
     failed: Option<String>,
     /// The AI answer shown in place of the list, while one is.
@@ -438,7 +428,6 @@ impl Sextant {
         self.results = self.untyped_rows().unwrap_or_default();
         let kept =
             still_kept(self.kept.take(), std::time::Instant::now()).filter(|_| only.is_none());
-        let only_row = only.is_some();
         if let Some(row) = only {
             self.results = vec![row];
         }
@@ -447,16 +436,11 @@ impl Sextant {
         self.clicked = None;
         self.pane.reset();
         self.select_kept = kept.is_some();
-        let mut again = kept.map(|(text, mode)| {
+        let again = kept.map(|(text, mode)| {
             self.query = text;
             self.mode = mode;
             self.refresh()
         });
-        if only_row {
-            self.closed_step = None;
-        } else if let Some(step) = self.reopen_step() {
-            again = Some(Task::batch(again.into_iter().chain([step])));
-        }
         let height = self.panel_height();
         self.panel_area.created(height);
         // Before the launcher's own surface, so it lies under it.
@@ -865,6 +849,7 @@ impl Sextant {
         };
         self.confirm = None;
         self.stop_ai();
+        self.keep_typed();
         self.step = None;
         self.pending_show = None;
         self.found_thumbs.clear();
@@ -989,8 +974,8 @@ impl Application for Sextant {
             step: None,
             step_n: 0,
             step_context,
-            closed_step: None,
-            waiting: None,
+            drafts: Default::default(),
+            waiting: Vec::new(),
             wait_n: 0,
             failed: None,
             openers_asked: 0,
@@ -1036,10 +1021,14 @@ impl Application for Sextant {
         // a moment: they arrive after the first frame.
         let probe =
             cosmic::task::future(async { Message::AiFound(crate::ai::Found::probe().await) });
-        (
-            app,
-            Task::batch([anchor_surface(anchor), load_apps, app_search::load(), probe]),
-        )
+        let tasks = [
+            anchor_surface(anchor),
+            load_apps,
+            app_search::load(),
+            probe,
+            stepping::probe(),
+        ];
+        (app, Task::batch(tasks))
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -1229,7 +1218,9 @@ impl Sextant {
             }
             Message::Escape if self.confirm.is_some() => self.refresh(),
             Message::ClickedOutside if self.surface.is_some() => {
-                let text = self.close_step();
+                // In a step, the search behind it is what was typed.
+                let typed = self.step.as_ref().map_or(&self.query, |s| &s.back.query);
+                let text = typed.clone();
                 self.kept = Some((text, self.mode, std::time::Instant::now()));
                 self.hide()
             }
@@ -1349,6 +1340,8 @@ impl Sextant {
             // The field reports some keys (Ctrl-Delete at the end of the text)
             // without a change; re-searching would move the selection.
             Message::Query(q) if q == self.query => Task::none(),
+            // What is being saved stays as it is until the program answers.
+            Message::Query(_) if self.saving_shown() => Task::none(),
             Message::Query(q) => {
                 let started = std::time::Instant::now();
                 self.recall = None;
@@ -1461,7 +1454,7 @@ impl Sextant {
                 }
                 let file = *file;
                 let step = crate::steps::open_with::OpenWith { file, openers };
-                self.enter_step(None, Box::new(step))
+                self.enter_step(None, Box::new(step), String::new())
             }
             // Enter again while the first one waits for its token starts nothing more.
             Message::Activate | Message::Reveal if self.opening.waiting() => Task::none(),
@@ -1592,17 +1585,9 @@ impl Sextant {
                         self.record_command(&command);
                         self.open(Outcome::Command(command))
                     }
-                    Outcome::Stop { force, program } => {
-                        crate::providers::programs::stop::start(
-                            force,
-                            *program,
-                            self.programs.clone(),
-                        );
-                        self.hide()
-                    }
                     outcome => {
-                        self.history.push(&self.query);
-                        self.open(outcome)
+                        let searched = Some(self.query.clone());
+                        self.perform(outcome, searched)
                     }
                 }
             }
@@ -1731,8 +1716,8 @@ impl Sextant {
                 Task::batch([run(outcome, token), hide])
             }
             Message::Done => Task::none(),
-            Message::Loaded(Loaded(slot)) => {
-                if let Some(p) = slot.lock().ok().and_then(|mut s| s.take()) {
+            Message::Loaded(slot) => {
+                if let Some(p) = slot.take() {
                     self.engine.add(p);
                     if self.step.is_some() {
                         self.step_relist();
@@ -2142,7 +2127,9 @@ impl Sextant {
     }
 
     fn entries_of(&self, rows: &[Item]) -> Vec<Entry> {
-        if self.headerless() {
+        // A step's own rows have no header: its line says what they are.
+        let own = self.step.is_some() && rows.iter().all(|i| i.kind == Kind::StepRow);
+        if self.headerless() || own {
             layout::rows_only(rows)
         } else {
             layout::entries(rows)
@@ -2929,7 +2916,7 @@ fn load_apps() -> Task<Message> {
         })
         .await;
         match apps {
-            Ok(p) => Message::Loaded(Loaded(std::sync::Arc::new(std::sync::Mutex::new(Some(p))))),
+            Ok(p) => Message::Loaded(Handoff::new(p)),
             Err(_) => Message::Done,
         }
     })

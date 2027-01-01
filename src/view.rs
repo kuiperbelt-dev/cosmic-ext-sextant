@@ -234,8 +234,9 @@ impl<'a> From<PanelBackground> for Element<'a, Message> {
     }
 }
 
-/// Around the search field: takes Backspace in the empty field of a step, and the preview key before the field sees it, when there is one,
-/// and turns text input on again after the compositor's "enter".
+/// Around the search field: takes Backspace in the empty field of a step, and the preview
+/// key, before the field sees them; and turns text input on again after the compositor's
+/// "enter".
 ///
 /// The toolkit sends "enable" only when a field starts asking for input. So for one frame the
 /// field is not asked (`reenter` is set until then), and the next frame asks again.

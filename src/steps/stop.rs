@@ -15,7 +15,7 @@ pub(super) const KILL: Def = Def {
     keywords: || word!("command-kill-keywords"),
     icon: "process-stop",
     probe: || true,
-    claims: |q| bare(q, Verb::Kill),
+    keeps: false,
     one_line: None,
     open: |cx| Box::new(Stop::new(cx, Verb::Kill)),
 };
@@ -26,15 +26,10 @@ pub(super) const QUIT: Def = Def {
     keywords: || word!("command-quit-keywords"),
     icon: "window-close",
     probe: || true,
-    claims: |q| bare(q, Verb::Quit),
+    keeps: false,
     one_line: None,
     open: |cx| Box::new(Stop::new(cx, Verb::Quit)),
 };
-
-/// The word for it, with no name after.
-fn bare(query: &str, verb: Verb) -> bool {
-    programs::parse(query).is_some_and(|w| w.verb == verb && w.name.is_empty())
-}
 
 struct Stop {
     verb: Verb,

@@ -3,7 +3,8 @@
 ## 0.11.0 (not released yet)
 
 - Commands that ask for the rest: Kill, Quit, Remind me, Note and Sound output. Type part of the name, press Enter, then answer the question. Escape goes back.
-- `remind me call anna tomorrow 3pm` and `note buy milk` work in one line.
+- `remind me call anna tomorrow 3pm`, `remind me to call anna` and `note buy milk` work in one line. A line starting with `note` or `remind` also lists the apps, actions and files that match it.
+- A note or reminder that was not saved comes back, selected, when Note… or Remind me… is opened again within a minute.
 - `kill` or `quit` alone now shows the command; press Enter for the list of apps.
 - `?` lists the commands before the examples.
 - Two currencies without an amount give the exchange rate for 1: `usd to eur`, `usd eur` or `yen to dollars`.

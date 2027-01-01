@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Context, Def, Job, Step, Work, found_on_path, output, row};
+use super::{CURRENT_ICON, Context, Def, Job, Step, Work, output, row};
+use crate::command_run::on_path;
 use crate::engine::Engine;
 use crate::fuzzy::Fuzzy;
 use crate::layout::Enter;
@@ -19,8 +20,8 @@ pub(super) const COMMAND: Def = Def {
     title: || word!("command-sound"),
     keywords: || word!("command-sound-keywords"),
     icon: "audio-volume-high",
-    probe: || found_on_path(DUMP).is_some() && found_on_path(CONTROL).is_some(),
-    claims: |_| false,
+    probe: || on_path(DUMP) && on_path(CONTROL),
+    keeps: false,
     one_line: None,
     open: |_: &Context| Box::new(Sound::default()),
 };
@@ -97,7 +98,8 @@ fn devices(dump: &str) -> Vec<Device> {
             })
         })
         .collect();
-    found.sort_by(|a, b| a.name.cmp(&b.name));
+    // The one in use first, so that Enter on the list as it comes changes nothing.
+    found.sort_by(|a, b| (!a.current, &a.name).cmp(&(!b.current, &b.name)));
     found
 }
 
@@ -133,7 +135,7 @@ impl Step for Sound {
             })
             .map(|d| {
                 let (note, icon) = if d.current {
-                    (Some(word!("sound-current")), "object-select-symbolic")
+                    (Some(word!("sound-current")), CURRENT_ICON)
                 } else {
                     (None, "audio-volume-high")
                 };

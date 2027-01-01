@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use super::{Context, Def, Job, OneLine, Step, found_on_path, output, row};
+use super::{Context, Def, Job, OneLine, Step, output, row};
 use crate::engine::Engine;
 use crate::layout::Enter;
 use crate::providers::{Item, Outcome};
@@ -17,9 +17,10 @@ pub(super) const COMMAND: Def = Def {
     keywords: || word!("command-note-keywords"),
     icon: "accessories-text-editor",
     probe: can_add,
-    claims: |_| false,
+    keeps: true,
     one_line: Some(OneLine {
         words: || word!("command-note-words"),
+        alone: String::new,
         row: save_row,
     }),
     open: |_: &Context| Box::new(Note),
@@ -31,7 +32,9 @@ type Version = (PathBuf, Option<SystemTime>, u64);
 /// Whether the Jotmark on the `PATH` knows `add`, asked once for each version of it.
 fn can_add() -> bool {
     static ASKED: Mutex<Option<(Version, bool)>> = Mutex::new(None);
-    let Some(file) = found_on_path(JOTMARK) else {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut files = std::env::split_paths(&path).map(|dir| dir.join(JOTMARK));
+    let Some(file) = files.find(|file| file.is_file()) else {
         return false;
     };
     let Ok(about) = std::fs::metadata(&file) else {

@@ -13,14 +13,14 @@ mod stop;
 
 use std::any::Any;
 use std::io::Write;
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use cosmic::widget::icon;
 
 use crate::engine::Engine;
-use crate::fuzzy::Fuzzy;
+use crate::fuzzy::{Fuzzy, is_typo};
 use crate::layout::Enter;
 use crate::providers::programs;
 use crate::providers::{Extra, Item, Kind, Outcome, Provider, ProviderId};
@@ -34,8 +34,8 @@ pub struct Def {
     icon: &'static str,
     /// Whether what it drives is there. May start programs: call it off the UI thread.
     probe: fn() -> bool,
-    /// Whether the query is this command and nothing else, so its row comes first.
-    claims: fn(&str) -> bool,
+    /// Whether text typed in the step and not saved comes back when it is opened again.
+    pub keeps: bool,
     one_line: Option<OneLine>,
     pub open: fn(&Context) -> Box<dyn Step>,
 }
@@ -44,6 +44,9 @@ pub struct Def {
 struct OneLine {
     /// The words that start such a line, separated by commas.
     words: fn() -> String,
+    /// Words after which the line lists its own row and nothing else. The other words
+    /// also list what matches the whole line.
+    alone: fn() -> String,
     /// The one row listed for the text, which the command's step acts on.
     row: fn(&str) -> Item,
 }
@@ -122,7 +125,7 @@ pub struct Job {
     /// Shown while it runs.
     pub doing: String,
     /// Said when it fails.
-    failed: String,
+    pub failed: String,
     /// Said when it does not answer in time.
     late: String,
 }
@@ -134,34 +137,19 @@ impl std::fmt::Debug for Job {
     }
 }
 
-/// How long a [`Job`] has.
+/// How long a program has to answer.
 pub const ANSWER_IN: Duration = Duration::from_secs(5);
 
 impl Job {
     /// Runs the program; the words to show when it did not succeed. One that is late is left
     /// running, since it may still do what it was asked.
     pub fn run(&self, limit: Duration) -> Result<(), String> {
-        let failed = || self.failed.clone();
-        let (program, args) = self.argv.split_first().ok_or_else(failed)?;
-        let mut child = Command::new(program)
-            .args(args)
-            .stdin(if self.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| failed())?;
-        if let Some((mut pipe, input)) = child.stdin.take().zip(self.input.as_ref()) {
-            // A program that ends without reading says so with its exit status.
-            let _ = pipe.write_all(input.as_bytes());
-        }
-        match finished(&mut child, limit) {
-            Some(true) => Ok(()),
-            Some(false) => Err(failed()),
-            None => {
+        let mut command = Command::new(&self.argv[0]);
+        command.args(&self.argv[1..]).stdout(Stdio::null());
+        match ran(&mut command, self.input.as_deref(), limit) {
+            Ok(_) => Ok(()),
+            Err(None) => Err(self.failed.clone()),
+            Err(Some(mut child)) => {
                 std::thread::spawn(move || child.wait());
                 Err(self.late.clone())
             }
@@ -169,73 +157,99 @@ impl Job {
     }
 }
 
-/// Whether `child` succeeded, if it ended within `limit`.
-fn finished(child: &mut std::process::Child, limit: Duration) -> Option<bool> {
+/// Runs `command` for at most `limit`, `input` on its standard input. What it printed when
+/// it succeeded; on an error, the program if it is still running.
+fn ran(
+    command: &mut Command,
+    input: Option<&str>,
+    limit: Duration,
+) -> Result<String, Option<Child>> {
+    let stdin = input.map_or_else(Stdio::null, |_| Stdio::piped());
+    let mut child = command
+        .stdin(stdin)
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| None)?;
+    if let Some((mut pipe, input)) = child.stdin.take().zip(input) {
+        // A program that ends without reading says so with its exit status.
+        let _ = pipe.write_all(input.as_bytes());
+    }
+    // Read beside the wait: a long answer would fill the pipe and stop the program.
+    let reader = child.stdout.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut pipe, &mut text).map(|_| text)
+        })
+    });
     let started = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return Some(status.success()),
+            Ok(Some(status)) if status.success() => {
+                let printed = reader.and_then(|r| r.join().ok()?.ok());
+                return Ok(printed.unwrap_or_default());
+            }
             Ok(None) if started.elapsed() < limit => {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Ok(None) => return None,
-            Err(_) => return Some(false),
+            Ok(None) => return Err(Some(child)),
+            _ => return Err(None),
         }
     }
 }
 
 /// What `argv` prints, when it succeeds within [`ANSWER_IN`].
 fn output(argv: &[&str]) -> Option<String> {
-    let mut child = Command::new(argv[0])
+    let mut command = Command::new(argv[0]);
+    command
         .args(&argv[1..])
         .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut pipe = child.stdout.take()?;
-    // Read beside the wait: a long answer would fill the pipe and stop the program.
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        std::io::Read::read_to_string(&mut pipe, &mut text).map(|_| text)
-    });
-    match finished(&mut child, ANSWER_IN) {
-        Some(true) => reader.join().ok()?.ok(),
-        Some(false) => None,
-        None => {
-            let _ = child.kill();
-            let _ = child.wait();
-            None
-        }
-    }
+        .stdout(Stdio::piped());
+    ran(&mut command, None, ANSWER_IN)
+        .map_err(|late| late.map(|mut child| child.kill().and_then(|_| child.wait())))
+        .ok()
 }
 
-/// Where `program` is found on the `PATH`.
-fn found_on_path(program: &str) -> Option<std::path::PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(program))
-        .find(|file| file.is_file())
+/// The commands whose probe succeeded when it last ran; none before the first answer.
+static AVAILABLE: Mutex<Option<Vec<&'static str>>> = Mutex::new(None);
+
+/// The icons of the commands' rows. Looking one up reads the theme's folders, so
+/// [`probe`] does it.
+static ICONS: OnceLock<Vec<(&'static str, icon::Handle)>> = OnceLock::new();
+
+/// Marks the sound output in use.
+const CURRENT_ICON: &str = "object-select-symbolic";
+
+fn picture(name: &str) -> Option<icon::Handle> {
+    let found = ICONS.get()?.iter().find(|(n, _)| *n == name);
+    found.map(|(_, handle)| handle.clone())
 }
 
-/// The commands whose probe succeeded when it last ran.
-static AVAILABLE: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-
-/// Looks for what each command drives. Blocking.
+/// Looks for what each command drives, and for the icons. Blocking.
 pub fn probe() {
+    ICONS.get_or_init(|| {
+        let names = COMMANDS.iter().map(|c| c.icon).chain([CURRENT_ICON]);
+        names
+            .map(|name| (name, icon::from_name(name).size(32).handle()))
+            .collect()
+    });
     let found: Vec<_> = COMMANDS
         .iter()
         .filter(|c| (c.probe)())
         .map(|c| c.id)
         .collect();
     if let Ok(mut available) = AVAILABLE.lock() {
-        *available = found;
+        *available = Some(found);
     }
 }
 
+/// Whether what `def` drives is there; none while that is not yet known.
+fn there(def: &Def) -> Option<bool> {
+    let available = AVAILABLE.lock().ok()?;
+    available.as_ref().map(|a| a.contains(&def.id))
+}
+
 fn available(def: &Def) -> bool {
-    AVAILABLE.lock().is_ok_and(|a| a.contains(&def.id))
+    there(def) == Some(true)
 }
 
 const KEY: &str = "step:";
@@ -250,24 +264,53 @@ pub fn keys() -> impl Iterator<Item = String> {
     COMMANDS.iter().map(|c| format!("{KEY}{}", c.id))
 }
 
-/// The command and the text of a line such as "note buy milk".
-pub fn one_line(query: &str) -> Option<(&'static Def, &str)> {
+fn listed(words: &str) -> impl Iterator<Item = &str> {
+    words.split(',').map(str::trim).filter(|w| !w.is_empty())
+}
+
+/// The command and the text of a line such as "note buy milk", and whether the line is the
+/// command's alone. Before the probe answers, every command counts as there: a line meant
+/// to be saved goes nowhere else meanwhile.
+pub fn one_line(query: &str) -> Option<(&'static Def, &str, bool)> {
     let query = query.trim_start();
-    COMMANDS.iter().filter(|c| available(c)).find_map(|def| {
-        let words = (def.one_line.as_ref()?.words)();
+    let typed = query.trim_end().to_lowercase();
+    let commands = COMMANDS.iter().filter(|c| there(c) != Some(false));
+    commands.into_iter().find_map(|def| {
+        let line = def.one_line.as_ref()?;
+        let (alone, words) = ((line.alone)(), (line.words)());
+        let all = || {
+            let alone = listed(&alone).map(|w| (w, true));
+            alone.chain(listed(&words).map(|w| (w, false)))
+        };
+        // Still typing the words themselves: "remind me" is no reminder called "me".
+        if all().any(|(w, _)| w.to_lowercase().starts_with(&typed)) {
+            return None;
+        }
+        let mut all: Vec<_> = all().collect();
         // "remind me x" is "x", not "me x" after "remind".
-        let mut words: Vec<&str> = words.split(',').map(str::trim).collect();
-        words.sort_by_key(|w| std::cmp::Reverse(w.len()));
-        words.into_iter().find_map(|word| {
+        all.sort_by_key(|(w, _)| std::cmp::Reverse(w.len()));
+        all.into_iter().find_map(|(word, only)| {
             let start = query.get(..word.len())?;
             let rest = &query[word.len()..];
             let text = rest.trim();
-            let typed = start.to_lowercase() == word.to_lowercase()
+            let matches = start.to_lowercase() == word.to_lowercase()
                 && rest.starts_with(char::is_whitespace)
                 && !text.is_empty();
-            typed.then_some((def, text))
+            matches.then_some((def, text, only))
         })
     })
+}
+
+/// Whether the query is one of the command's words and nothing else, so its row comes first.
+fn claims(def: &Def, query: &str) -> bool {
+    let typed = query.trim().to_lowercase();
+    let mut words = vec![(def.keywords)()];
+    if let Some(line) = &def.one_line {
+        words.extend([(line.words)(), (line.alone)()]);
+    }
+    words
+        .iter()
+        .any(|list| listed(list).any(|w| w.to_lowercase() == typed))
 }
 
 /// A row of a step, which `enter` names the Enter of.
@@ -277,7 +320,7 @@ fn row(key: &str, title: String, subtitle: Option<String>, icon: &str, enter: En
         key: key.to_string(),
         title,
         subtitle,
-        icon: Some(icon::from_name(icon).size(32).handle()),
+        icon: picture(icon),
         score: 0,
         kind: Kind::StepRow,
         extra: Extra::Enter(enter),
@@ -299,7 +342,7 @@ fn command_row(def: &Def, score: u32) -> Item {
         key: format!("{KEY}{}", def.id),
         title: (def.title)(),
         subtitle: Some(word!("command-note")),
-        icon: Some(icon::from_name(def.icon).size(32).handle()),
+        icon: picture(def.icon),
         score,
         kind: Kind::Step,
         extra: Default::default(),
@@ -312,8 +355,9 @@ impl Provider for Rows {
     }
 
     fn query(&mut self, query: &str) -> Vec<Item> {
-        if let Some((def, text)) = one_line(query) {
-            return def.one_line.iter().map(|o| (o.row)(text)).collect();
+        if let Some((def, text, _)) = one_line(query) {
+            let line = def.one_line.iter().filter(|_| available(def));
+            return line.map(|o| (o.row)(text)).collect();
         }
         let listed = COMMANDS.iter().filter(|c| available(c));
         // "?" lists them all.
@@ -325,7 +369,7 @@ impl Provider for Rows {
         };
         listed
             .filter_map(|def| {
-                if (def.claims)(query) {
+                if claims(def, query) {
                     return Some(command_row(def, CLAIMED));
                 }
                 let mut best = self.fuzzy.name_score(&q, &(def.title)());
@@ -336,8 +380,8 @@ impl Provider for Rows {
                     }
                 }
                 // Ahead of an action that matches as well: "sound" is the output, then the
-                // settings page.
-                best.map(|score| command_row(def, score + 1))
+                // settings page. A typo match stays one.
+                best.map(|score| command_row(def, score + u32::from(!is_typo(score))))
             })
             .collect()
     }
@@ -362,13 +406,22 @@ mod tests {
 
     #[test]
     fn a_note_typed_in_one_line_goes_to_no_other_provider() {
-        *AVAILABLE.lock().unwrap() = vec!["note", "remind"];
+        use ProviderId::{Ai, AppSearch, Calendar, Contacts, Web, Windows};
+        *AVAILABLE.lock().unwrap() = Some(vec!["note", "remind"]);
         for q in ["note buy milk", "remind me call anna", "Remind  call anna"] {
-            let only = scope(q, Mode::All).0;
-            assert_eq!(only, Some(&[ProviderId::Steps][..]), "{q}");
+            let only = scope(q, Mode::All).0.unwrap();
+            for other in [Web, Ai, AppSearch, Contacts, Calendar, Windows] {
+                assert!(!only.contains(&other), "{q}");
+            }
         }
-        assert_eq!(one_line("remind me call anna").unwrap().1, "call anna");
-        for q in ["note", "note ", "notes today", "/file note x"] {
+        let only = scope("remind me call anna", Mode::All).0;
+        assert_eq!(only, Some(&[ProviderId::Steps][..]));
+        assert_eq!(one_line("remind me to call anna").unwrap().1, "call anna");
+        let unfinished = ["remind me", "remind m", "remind me ", "remind me to"];
+        for q in ["note", "note ", "notes today", "/file note x"]
+            .into_iter()
+            .chain(unfinished)
+        {
             assert!(one_line(q).is_none(), "{q}");
         }
     }

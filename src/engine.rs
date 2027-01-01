@@ -45,9 +45,18 @@ pub fn scope(query: &str, mode: Mode) -> (Option<&'static [ProviderId]>, &str) {
     if crate::providers::commands::parse(query).is_some() {
         return (Some(&[ProviderId::Commands]), query);
     }
-    // A command typed with its text lists that one row, and nothing else sees the text.
-    if matches!(mode, Mode::All | Mode::Actions) && crate::steps::one_line(query).is_some() {
-        return (Some(&[ProviderId::Steps]), query);
+    // A command typed with its text is something to save: what may send the line elsewhere,
+    // or lists it among many, is not asked.
+    if matches!(mode, Mode::All | Mode::Actions)
+        && let Some((_, _, alone)) = crate::steps::one_line(query)
+    {
+        use ProviderId::{Actions, Apps, Files, Steps};
+        let ids: &[ProviderId] = match mode {
+            _ if alone => &[Steps],
+            Mode::All => &[Steps, Apps, Actions, Files],
+            _ => &[Steps, Actions],
+        };
+        return (Some(ids), query);
     }
     match parse_kind(query) {
         Some((kinds, rest)) => (Some(kinds), rest),
