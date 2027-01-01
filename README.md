@@ -49,7 +49,7 @@ Open Sextant from the app library and press Enter on **Use Sextant for the Super
 |---|---|
 | `fire` | Firefox, or its window if it's open |
 | `lake` | Files and folders with "lake" in the name |
-| `5 miles in km`, `100 usd to eur`, `3pm pst in london` | The answer. Enter copies it |
+| `5 miles in km`, `100 usd to eur`, `usd to eur`, `3pm pst in london` | The answer. Enter copies it |
 | `bluetooth`, `dark`, `restart` | A Settings page, dark mode on or off, a restart |
 | `gh wayland` | A GitHub search. `g`, `w`, `yt` and `maps` search Google, Wikipedia, YouTube and Google Maps |
 | `> df -h` | The command, run in your terminal |

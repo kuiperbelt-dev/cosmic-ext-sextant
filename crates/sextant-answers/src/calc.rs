@@ -15,6 +15,9 @@ const MAX_RESULT_LEN: usize = 200;
 /// Significant digits of an approximate result. A large one keeps every digit before the point.
 const SIGNIFICANT_DIGITS: usize = 6;
 
+/// Significant digits of an exchange rate.
+const RATE_DIGITS: usize = 5;
+
 /// The outcome of one evaluation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Eval {
@@ -68,7 +71,10 @@ impl Calculator {
     /// Evaluates `query`, giving up after `budget`.
     pub fn evaluate_within(&self, query: &str, budget: Duration) -> Eval {
         let trimmed = query.trim();
-        // Every real query has a digit; this rejects words like "e" or "pi" cheaply.
+        if let Some((from, to)) = currency_pair(trimmed) {
+            return self.rate(from, to, budget);
+        }
+        // Every other query has a digit; this rejects words like "e" or "pi" cheaply.
         if trimmed.is_empty() || trimmed.len() > 200 || !trimmed.bytes().any(|b| b.is_ascii_digit())
         {
             return Eval::NotAnswer;
@@ -117,6 +123,26 @@ impl Calculator {
             .map(|d| Detail::Rates(d.to_string()))
             .or_else(|| lone.then_some(Detail::Conversion));
         Eval::Answer(Answer { value, detail })
+    }
+
+    /// What one `from` is in `to`, with the digits of a rate, not those of an amount of money.
+    fn rate(&self, from: &str, to: &str, budget: Duration) -> Eval {
+        let Some(rates) = self.context.rates() else {
+            return Eval::NoRates;
+        };
+        let mut context = self.context.clone();
+        let mut options = context.options().clone();
+        options.digits = RATE_DIGITS;
+        options.time_limit = Some(budget);
+        context.set_options(options);
+        match evaluate(&format!("(1 {from}) / (1 {to})"), &context) {
+            Ok(a) => Eval::Answer(Answer {
+                value: format!("{} {to}", a.text.trim_start_matches("approx. ")),
+                detail: Some(Detail::Rates(rates.date().to_string())),
+            }),
+            Err(e) if e.kind == ErrorKind::Timeout => Eval::OutOfTime,
+            Err(_) => Eval::NotAnswer,
+        }
     }
 
     /// Gives a bare amount of money a target: USD, or EUR when it is already USD. Without
@@ -210,6 +236,62 @@ const WORDS: [(&str, &str); 6] = [
     ("rupee", "INR"),
     ("rupees", "INR"),
 ];
+
+/// The currencies the European Central Bank publishes rates for.
+const CODES: [&str; 30] = [
+    "AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "IDR", "ILS",
+    "INR", "ISK", "JPY", "KRW", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RON", "SEK", "SGD",
+    "THB", "TRY", "USD", "ZAR",
+];
+/// Names that mean money only beside another currency: a pound is a weight too.
+const PAIR_WORDS: [(&str, &str); 9] = [
+    ("dollar", "USD"),
+    ("dollars", "USD"),
+    ("euro", "EUR"),
+    ("euros", "EUR"),
+    ("pound", "GBP"),
+    ("pounds", "GBP"),
+    ("franc", "CHF"),
+    ("francs", "CHF"),
+    ("yuan", "CNY"),
+];
+
+/// Two currencies without an amount, which ask for the rate: `usd to eur`, `usd/eur`, `$ in €`.
+fn currency_pair(query: &str) -> Option<(&'static str, &'static str)> {
+    let spaced = query.replace('/', " ");
+    let mut words = spaced.split_whitespace();
+    let from = currency(words.next()?)?;
+    let mut next = words.next()?;
+    if ["to", "in", "as"]
+        .iter()
+        .any(|c| next.eq_ignore_ascii_case(c))
+    {
+        next = words.next()?;
+    }
+    let to = currency(next)?;
+    words.next().is_none().then_some((from, to))
+}
+
+/// The code of a currency given by its code, symbol or name.
+fn currency(word: &str) -> Option<&'static str> {
+    let named = WORDS.iter().chain(&PAIR_WORDS);
+    CODES
+        .iter()
+        .copied()
+        .find(|c| c.eq_ignore_ascii_case(word))
+        .or_else(|| {
+            named
+                .copied()
+                .find(|(n, _)| n.eq_ignore_ascii_case(word))
+                .map(|(_, c)| c)
+        })
+        .or_else(|| {
+            SYMBOLS
+                .iter()
+                .find(|(s, _)| word.strip_prefix(*s) == Some(""))
+                .map(|(_, c)| *c)
+        })
+}
 
 /// "$100" becomes "100 USD"; "300 krone" becomes "300 DKK".
 fn rewrite_currency_words(query: &str) -> String {
@@ -350,7 +432,7 @@ mod tests {
         assert_eq!(a.value, "90.91 EUR");
         assert_eq!(a.detail, Some(Detail::Rates("2026-12-17".into())));
         assert_eq!(value("300 krone in euros").as_deref(), Some("40.21 euros"));
-        assert_eq!(value("300 DKK in EUR").as_deref(), Some("40.21 EUR"));
+        assert_eq!(value("yen to dollars").as_deref(), Some("0.006875 USD"));
         assert_eq!(value("€50 in usd").as_deref(), Some("55 USD"));
     }
 
