@@ -308,6 +308,13 @@ impl Sextant {
                 if self.drafts.get(command).is_some_and(|(t, _)| *t == text) {
                     self.drafts.remove(command);
                 }
+                // A line typed whole and left by a click outside is saved now, and not to be saved again.
+                if !text.is_empty()
+                    && (self.kept.as_ref())
+                        .is_some_and(|(line, ..)| line.trim_end().ends_with(&text))
+                {
+                    self.kept = None;
+                }
                 closed
             }
             Err(said) => {

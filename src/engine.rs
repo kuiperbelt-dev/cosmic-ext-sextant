@@ -159,6 +159,16 @@ impl Engine {
             .flat_map(|p| p.query(query))
             .collect();
         self.boost(&mut items, now);
+        // An app or action of that very name stands above a command found by another name.
+        let typed = query.trim().to_lowercase();
+        let named = items.iter().filter(|i| {
+            matches!(i.kind, Kind::App | Kind::Action) && i.title.to_lowercase() == typed
+        });
+        if let Some(score) = named.map(|i| i.score).min() {
+            for item in items.iter_mut().filter(|i| i.kind == Kind::Step) {
+                item.score = item.score.min(score.saturating_sub(1));
+            }
+        }
         self.rank(items, now)
     }
 

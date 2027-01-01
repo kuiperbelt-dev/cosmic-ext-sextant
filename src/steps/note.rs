@@ -49,7 +49,11 @@ fn can_add() -> bool {
     {
         return *answer;
     }
-    let answer = output(&[JOTMARK, "--help"]).is_some_and(|help| lists_add(&help));
+    // No answer, as from a slow start, is not one to remember: the next look asks again.
+    let Some(help) = output(&[JOTMARK, "--help"]) else {
+        return false;
+    };
+    let answer = lists_add(&help);
     *asked = Some((version, answer));
     answer
 }
