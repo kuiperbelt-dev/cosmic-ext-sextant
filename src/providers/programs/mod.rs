@@ -25,6 +25,8 @@ pub enum Verb {
 pub struct Words<'a> {
     pub verb: Verb,
     pub name: &'a str,
+    /// The command has asked which program, so a part of a name is an answer.
+    asked: bool,
 }
 
 /// The words that ask for each, as people say them.
@@ -53,7 +55,11 @@ pub fn parse(query: &str) -> Option<Words<'_>> {
             name = rest.trim_start();
         }
     }
-    Some(Words { verb, name })
+    Some(Words {
+        verb,
+        name,
+        asked: false,
+    })
 }
 
 /// `-9`, `-KILL`, `-SIGTERM` and the like.
@@ -247,7 +253,15 @@ impl Reader {
         let Ok(cache) = self.cache.lock() else {
             return Vec::new();
         };
-        let mut items = rows(fuzzy, &cache.list, &Words { verb, name });
+        let mut items = rows(
+            fuzzy,
+            &cache.list,
+            &Words {
+                verb,
+                name,
+                asked: true,
+            },
+        );
         items.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.cmp(&b.title)));
         items
     }
@@ -295,14 +309,17 @@ fn rows(fuzzy: &mut Fuzzy, list: &[Listed], words: &Words) -> Vec<Item> {
             if words.verb == Verb::Kill && p.processes.is_empty() {
                 return None;
             }
-            // A part of a name is not enough to force a program on a plain Enter.
+            // In one line, a part of a name is not enough to force a program on a plain Enter.
             let waits = words.name.is_empty()
                 || match words.verb {
                     // Or one that takes other programs with it.
                     Verb::Quit => p.ends_unasked || p.ends > 0,
-                    Verb::Kill => !std::iter::once(&p.name)
-                        .chain(&p.aliases)
-                        .any(|n| whole_word(words.name, n)),
+                    Verb::Kill => {
+                        !words.asked
+                            && !std::iter::once(&p.name)
+                                .chain(&p.aliases)
+                                .any(|n| whole_word(words.name, n))
+                    }
                 };
             let score = match &prepared {
                 Some(q) => {
