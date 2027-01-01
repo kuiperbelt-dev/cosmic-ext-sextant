@@ -10,4 +10,4 @@ publish = false
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 chrono-tz = "0.10.4"
 # The engine the calculator Cairn uses, so both give the same answers.
-calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.2" }
+calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.5" }

@@ -3,6 +3,7 @@
 ## 0.11.0 (not released yet)
 
 - Two currencies without an amount give the exchange rate for 1: `usd to eur`, `usd eur` or `yen to dollars`.
+- `days until Dec 25 2027` counts the days.
 
 ## 0.10.1 (2026-12-31)
 
