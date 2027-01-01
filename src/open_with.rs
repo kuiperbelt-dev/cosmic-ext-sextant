@@ -1,41 +1,8 @@
-//! "Open with…": which installed apps open a file, and the command that opens it
-//! with the one chosen.
+//! Which installed apps open a file, and the command that opens it with the one chosen,
+//! for "Open with…" ([`crate::steps::open_with`]).
 
 use std::path::Path;
 use std::process::Command;
-
-use crate::providers::Item;
-
-/// The list of apps for one file, shown in place of the search results.
-pub struct OpenWith {
-    /// The row of the file being opened.
-    pub file: Item,
-    pub openers: Openers,
-    /// The search to go back to on Escape.
-    pub back: Search,
-}
-
-impl OpenWith {
-    /// The file's own name; the row's title can be a phrase ("Open hosts").
-    pub fn file_name(&self) -> &str {
-        file_name(&self.file.key)
-    }
-}
-
-fn file_name(path: &str) -> &str {
-    Path::new(path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(path)
-}
-
-/// A search as it was shown.
-pub struct Search {
-    pub query: String,
-    pub results: Vec<Item>,
-    pub selected: usize,
-    pub moved: bool,
-}
 
 /// The apps registered for a file's type, as desktop entry IDs without
 /// `.desktop`, the default app first.

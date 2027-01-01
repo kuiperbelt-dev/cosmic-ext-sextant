@@ -234,18 +234,20 @@ impl<'a> From<PanelBackground> for Element<'a, Message> {
     }
 }
 
-/// Around the search field: takes the preview key before the field sees it, when there is one,
+/// Around the search field: takes Backspace in the empty field of a step, and the preview key before the field sees it, when there is one,
 /// and turns text input on again after the compositor's "enter".
 ///
 /// The toolkit sends "enable" only when a field starts asking for input. So for one frame the
 /// field is not asked (`reenter` is set until then), and the next frame asks again.
 pub fn search_field<'a>(
     field: impl Into<Element<'a, Message>>,
+    back: bool,
     key: Option<crate::previewer::PreviewKey>,
     reenter: &'a Cell<bool>,
 ) -> Element<'a, Message> {
     Element::new(SearchField {
         content: field.into(),
+        back,
         key,
         reenter,
     })
@@ -253,6 +255,8 @@ pub fn search_field<'a>(
 
 struct SearchField<'a> {
     content: Element<'a, Message>,
+    /// Backspace leaves the step: one is open and the field is empty.
+    back: bool,
     key: Option<crate::previewer::PreviewKey>,
     reenter: &'a Cell<bool>,
 }
@@ -336,6 +340,23 @@ impl Widget<Message, Theme, cosmic::Renderer> for SearchField<'_> {
             && self.reenter.replace(false)
         {
             shell.request_redraw();
+            return;
+        }
+        // Only a new press: one held to empty the field stops there.
+        if self.back
+            && matches!(
+                event,
+                Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                    key: cosmic::iced::keyboard::Key::Named(
+                        cosmic::iced::keyboard::key::Named::Backspace
+                    ),
+                    repeat: false,
+                    ..
+                })
+            )
+        {
+            shell.publish(Message::StepBack);
+            shell.capture_event();
             return;
         }
         match self.key.as_ref().and_then(|key| key.press(event)) {
@@ -615,14 +636,8 @@ pub fn notice_line<'a>(pal: Palette, text: String, undo: bool) -> Element<'a, Me
         .into()
 }
 
-/// The line in the chips' place while choosing an app: "Open budget.ods with",
-/// or that no app matches.
-pub fn open_with_line<'a>(pal: Palette, file: &str, found: bool) -> Element<'a, Message> {
-    let text = if found {
-        fl!("open-with-title", file = file)
-    } else {
-        fl!("open-with-none", file = file)
-    };
+/// The line in the chips' place in a step: what is being chosen, and the way back.
+pub fn step_line<'a>(pal: Palette, text: String) -> Element<'a, Message> {
     let line = widget::Row::new()
         .spacing(layout::chip_gap())
         .height(Length::Fixed(layout::chip_height() as f32))

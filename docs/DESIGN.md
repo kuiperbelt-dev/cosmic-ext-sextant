@@ -249,6 +249,7 @@ Plus, beyond Spotlight:
 
 ### Quit and force quit
 
+- `kill` or `quit` alone is the command's row; its step lists the running apps.
 - `quit NAME` closes a program the normal way: its windows are asked to close through the
   compositor, so it can ask about unsaved work. A program with no window gets SIGTERM. Windows
   belong to a program by desktop ID, `StartupWMClass` or program name. While some window belongs to
@@ -285,6 +286,23 @@ Plus, beyond Spotlight:
   short name is all there is, so `cosmic-settings` is offered and `cosmic-settings-daemon` is not.
 - The process list is read off the UI thread, and only once the words are typed. Each process is
   held by a pidfd and compared by start time before it is signaled.
+
+### Commands in two steps
+
+- A command is a row with "…" that asks for the rest: Kill, Quit, Remind me, Note, Sound output.
+  Each is one entry in `COMMANDS` (`src/steps/mod.rs`) with its own file; the app knows only the
+  `Step` trait: the question, the rows for what is typed, work done off the UI thread and what
+  Enter does. "Open with…" is a step too.
+- Commands an app brings in a small file of its own can later be read into the same entries.
+- A command is listed only when what it drives is there, looked for off the UI thread at start
+  and on each show. Jotmark's `--help` is read once for each version of the program file.
+- A line such as "note buy milk" lists that one row, and no other provider sees the text. What is
+  typed in a step is not kept in the searches, the picks or the log.
+- A save is waited for, 5 s. The launcher closes on success; on failure it stays with the text.
+  One that is late is left running.
+- Sound outputs are the `pw-dump` nodes of class `Audio/Sink`, named as COSMIC Settings names
+  them. The internal sinks behind split outputs have the class `Audio/Sink/Internal` and are
+  left out.
 
 ### Commands
 

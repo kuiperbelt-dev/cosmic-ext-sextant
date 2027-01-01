@@ -44,6 +44,7 @@ mod providers;
 mod removal;
 mod settings;
 mod start;
+mod steps;
 mod store;
 mod superkey;
 #[cfg(test)]

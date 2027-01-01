@@ -311,7 +311,7 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::App => Some(Section::Apps),
         Kind::Answer => None,
         Kind::Window => Some(Section::Windows),
-        Kind::Action => Some(Section::Actions),
+        Kind::Action | Kind::Step => Some(Section::Actions),
         Kind::File | Kind::Path => Some(Section::Files),
         Kind::Clip => Some(Section::Clipboard),
         Kind::Contact => Some(Section::People),
@@ -323,6 +323,7 @@ pub fn section(kind: Kind) -> Option<Section> {
         Kind::Example => Some(Section::Examples),
         // Listed only before anything is typed, where the list has no headers.
         Kind::Search => None,
+        Kind::StepRow => None,
         Kind::FromApp(name) => Some(Section::FromApp(name)),
     }
 }
@@ -354,6 +355,9 @@ pub enum Enter {
     Ask,
     Try,
     Write,
+    Add,
+    Save,
+    Use,
 }
 
 impl Enter {
@@ -369,6 +373,9 @@ impl Enter {
             Enter::Ask => word!("enter-ask"),
             Enter::Try => word!("enter-try"),
             Enter::Write => word!("enter-write"),
+            Enter::Add => word!("enter-add"),
+            Enter::Save => word!("enter-save"),
+            Enter::Use => word!("enter-use"),
         }
     }
 }
@@ -383,7 +390,11 @@ pub fn enter_hint(item: &Item) -> Option<Enter> {
         return Some(Enter::Open);
     }
     Some(match item.kind {
-        Kind::App | Kind::File | Kind::Path | Kind::Event => Enter::Open,
+        Kind::App | Kind::File | Kind::Path | Kind::Event | Kind::Step => Enter::Open,
+        Kind::StepRow => match item.extra {
+            Extra::Enter(enter) => enter,
+            _ => Enter::Run,
+        },
         Kind::Answer | Kind::Clip | Kind::Contact => Enter::Copy,
         Kind::Window => Enter::Switch,
         Kind::Action | Kind::Command => Enter::Run,

@@ -2,6 +2,10 @@
 
 ## 0.11.0 (not released yet)
 
+- Commands that ask for the rest: Kill, Quit, Remind me, Note and Sound output. Type part of the name, press Enter, then answer the question. Escape goes back.
+- `remind me call anna tomorrow 3pm` and `note buy milk` work in one line.
+- `kill` or `quit` alone now shows the command; press Enter for the list of apps.
+- `?` lists the commands before the examples.
 - Two currencies without an amount give the exchange rate for 1: `usd to eur`, `usd eur` or `yen to dollars`.
 - `days until Dec 25 2027` counts the days.
 

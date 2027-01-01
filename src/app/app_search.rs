@@ -72,7 +72,7 @@ impl Sextant {
     pub(super) fn app_answered(&mut self, n: u64, app: &Searchable, found: Vec<Found>) {
         let listing = n == self.file_search
             && self.surface.is_some()
-            && self.open_with.is_none()
+            && self.step.is_none()
             && self.ai.is_none()
             && self.confirm.is_none();
         if !listing || found.is_empty() {

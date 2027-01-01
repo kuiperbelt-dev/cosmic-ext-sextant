@@ -54,6 +54,7 @@ Open Sextant from the app library and press Enter on **Use Sextant for the Super
 | `gh wayland` | A GitHub search. `g`, `w`, `yt` and `maps` search Google, Wikipedia, YouTube and Google Maps |
 | `> df -h` | The command, run in your terminal |
 | `quit firefox`, `kill firefox` | Firefox closed, or forced to |
+| `kill`, `remind`, `note`, `sound`, then Enter | A command that asks for the rest: which app, what reminder, which output |
 | `/ask why is the sky blue` | An answer from your AI |
 
 Ctrl+4 lists what you copied earlier. Ctrl+Enter shows a file in its folder, and Ctrl+Shift+O opens it in another app. Type `?` for more examples.

@@ -241,6 +241,22 @@ impl Reader {
         })
     }
 
+    /// The rows for `name` among what was last read, best first, as "Kill…" and "Quit…"
+    /// list them; with no name, every app.
+    pub fn rows(&self, fuzzy: &mut Fuzzy, verb: Verb, name: &str) -> Vec<Item> {
+        let Ok(cache) = self.cache.lock() else {
+            return Vec::new();
+        };
+        let mut items = rows(fuzzy, &cache.list, &Words { verb, name });
+        items.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.cmp(&b.title)));
+        items
+    }
+
+    /// Whether the programs have been read since Sextant was shown.
+    pub fn read_once(&self) -> bool {
+        self.cache.lock().is_ok_and(|c| c.read_at.is_some())
+    }
+
     pub fn windows(&self) -> windows::Handle {
         self.windows.clone()
     }
@@ -332,7 +348,8 @@ impl Provider for Programs {
     }
 
     fn query(&mut self, query: &str) -> Vec<Item> {
-        let Some(words) = parse(query) else {
+        // The word alone is the command's row, not the list.
+        let Some(words) = parse(query).filter(|w| !w.name.is_empty()) else {
             return Vec::new();
         };
         let Ok(cache) = self.reader.cache.lock() else {
@@ -438,6 +455,20 @@ mod tests {
             assert!(waits(&list(), q).iter().all(|(_, w)| *w), "{q}");
         }
         assert!(waits(&list(), "quit edit").iter().all(|(_, w)| !*w));
+    }
+
+    #[test]
+    fn enter_twice_on_kill_ends_nothing() {
+        let mut programs = reader();
+        programs.reader.cache.lock().unwrap().list = list();
+        // The first Enter is on the command's row, which the word alone leaves to itself.
+        assert!(programs.query("kill").is_empty());
+        let rows = programs
+            .reader()
+            .rows(&mut Fuzzy::default(), Verb::Kill, "");
+        assert!(!rows.is_empty());
+        let resting = crate::app::default_selection(&rows);
+        assert_eq!(crate::app::chosen(&rows, resting, false), None);
     }
 
     #[test]

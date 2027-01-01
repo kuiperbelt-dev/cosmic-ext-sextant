@@ -33,6 +33,7 @@ pub enum ProviderId {
     Commands,
     Programs,
     AppSearch,
+    Steps,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,10 @@ pub enum Kind {
     Example,
     /// An earlier search, offered again.
     Search,
+    /// A command that asks for the rest, as "Kill…".
+    Step,
+    /// A choice in a command's step, or the row of a command typed in one line.
+    StepRow,
     /// Another app's result, listed under its name.
     FromApp(&'static str),
 }
@@ -93,6 +98,8 @@ pub enum Extra {
     Web { head: String, quoted: String },
     /// A clipboard row's pin, and its second line without the pin's mark.
     Clip { pinned: bool, rest: String },
+    /// What Enter does with a step's row.
+    Enter(crate::layout::Enter),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -128,6 +135,10 @@ pub enum Outcome {
     EmptyTrash,
     /// Points Super at Sextant (true) or back; the app does it, with Undo.
     SuperKey(bool),
+    /// Opens the step of the command with this id.
+    Step(&'static str),
+    /// Runs a program and waits for its answer: the launcher closes when it succeeds.
+    Wait(Box<crate::steps::Job>),
     /// Opens another app's search result.
     InApp {
         app: String,

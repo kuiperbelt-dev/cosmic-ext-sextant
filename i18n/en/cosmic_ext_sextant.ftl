@@ -62,6 +62,49 @@ page-wired = Wired
 page-wireless = Wi-Fi
 page-workspaces = Workspaces
 
+## Commands in two steps: the row, its other names, and the words that start one line
+
+command-note = Command
+command-kill = Kill…
+command-kill-keywords = kill, force quit, end task, stop
+command-quit = Quit…
+command-quit-keywords = quit, close, exit
+command-remind = Remind me…
+command-remind-keywords = remind, remind me, reminder, task, todo
+command-remind-words = remind me, remind
+command-note-new = Note…
+command-note-keywords = note, jot, write down, memo
+command-note-words = note
+command-sound = Sound output…
+command-sound-keywords = sound, audio, output, speakers, headphones
+
+step-app-question = Which app?
+step-kill-line = Force quit an app
+step-quit-line = Quit an app
+step-kill-none = No matching app to force quit
+step-quit-none = No matching app to quit
+step-remind-question = Remind you of what, and when?
+step-remind-line = Remind me
+step-note-question = What is the note?
+step-note-line = Note
+step-sound-question = Which output?
+step-sound-line = Sound output
+step-sound-none = No matching sound output
+
+reminder-new = New reminder
+reminder-high = High priority
+reminder-medium = Medium priority
+reminder-low = Low priority
+reminder-flagged = Flagged
+reminder-failed = The reminder was not added
+reminder-late = Listastic did not answer. The reminder may have been added
+note-save = Save as a note
+note-failed = The note was not saved
+note-late = Jotmark did not answer. The note may have been saved
+sound-current = Current
+sound-failed = The sound output was not changed
+saving = Saving…
+
 ## Other rows of the launcher
 
 ask-setup = Set up Ask AI…
@@ -145,6 +188,9 @@ enter-search = Search
 enter-ask = Ask
 enter-try = Try
 enter-write = Write email
+enter-add = Add
+enter-save = Save
+enter-use = Use
 enter-hint = ↵ { $action }
 pane-remove-from-list = Remove from list
 pane-open-folder = Open folder
@@ -171,6 +217,7 @@ fact-phone = Phone
 source-system = System package
 source-local = Installed locally
 date-today = Today
+date-tomorrow = Tomorrow
 date-yesterday = Yesterday
 event-all-day = { $range }, All day
 

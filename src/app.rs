@@ -20,7 +20,6 @@ use crate::frecency::Frecency;
 use crate::history::History;
 use crate::ipc::{self, Command, now_us};
 use crate::layout::{self, Entry};
-use crate::open_with::{OpenWith, Search};
 use crate::panel_area::PanelArea;
 use crate::providers::commands::{self, Commands};
 use crate::providers::examples;
@@ -34,6 +33,7 @@ use crate::view;
 
 mod app_search;
 mod start_page;
+mod stepping;
 
 pub const APP_ID: &str = "dev.kuiperbelt.Sextant";
 
@@ -61,6 +61,19 @@ pub enum Message {
     Open,
     /// Ctrl-Shift-O on a file: list the apps that open it.
     OpenWith,
+    /// Backspace in the empty field of a step.
+    StepBack,
+    /// Typing has rested long enough for the job of step `.0`, unless more was typed
+    /// than its text number `.1`.
+    StepDue(
+        u64,
+        u64,
+        Handoff<Box<dyn FnOnce() -> crate::steps::Found + Send>>,
+    ),
+    /// What the job of step `.0` found.
+    StepFound(u64, Handoff<crate::steps::Found>),
+    /// The program waited for, number `.0`, is done, or what to say about it.
+    Waited(u64, Result<(), String>),
     /// A click on row `.0`.
     Select(usize),
     /// The wheel moved by this many rows, down being positive.
@@ -143,6 +156,35 @@ pub enum Message {
     Done,
     /// A provider finished loading in the background.
     Loaded(Loaded),
+}
+
+/// Something a message carries that cannot be copied. Taken once.
+pub struct Handoff<T>(std::sync::Arc<std::sync::Mutex<Option<T>>>);
+
+impl<T> Handoff<T> {
+    fn new(value: T) -> Self {
+        Handoff(std::sync::Arc::new(std::sync::Mutex::new(Some(value))))
+    }
+
+    fn empty() -> Self {
+        Handoff(Default::default())
+    }
+
+    fn take(&self) -> Option<T> {
+        self.0.lock().ok().and_then(|mut v| v.take())
+    }
+}
+
+impl<T> Clone for Handoff<T> {
+    fn clone(&self) -> Self {
+        Handoff(self.0.clone())
+    }
+}
+
+impl<T> std::fmt::Debug for Handoff<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Handoff")
+    }
 }
 
 /// A provider handed from a loading task to the app. Taken once.
@@ -252,8 +294,16 @@ pub struct Sextant {
     ai_probed_at: std::time::Instant,
     ai_probing: bool,
     config: crate::config::Config,
-    /// The file an app is being chosen for; the list then holds apps.
-    open_with: Option<OpenWith>,
+    /// The step that is open; the list then holds its rows.
+    step: Option<stepping::Session>,
+    step_n: u64,
+    step_context: crate::steps::Context,
+    /// A step closed by a click outside, for the next show.
+    closed_step: Option<stepping::Closed>,
+    /// A program being waited for, and what to say after one that failed.
+    waiting: Option<stepping::Waiting>,
+    wait_n: u64,
+    failed: Option<String>,
     /// The AI answer shown in place of the list, while one is.
     ai: Option<AiAnswer>,
     /// Stops the running question when the answer is dismissed.
@@ -360,6 +410,7 @@ impl Sextant {
         self.moved = false;
         self.mode = Mode::All;
         self.recall = None;
+        self.failed = None;
         self.files.opened();
         self.programs.forget();
         self.wheel = 0.0;
@@ -387,6 +438,7 @@ impl Sextant {
         self.results = self.untyped_rows().unwrap_or_default();
         let kept =
             still_kept(self.kept.take(), std::time::Instant::now()).filter(|_| only.is_none());
+        let only_row = only.is_some();
         if let Some(row) = only {
             self.results = vec![row];
         }
@@ -395,11 +447,16 @@ impl Sextant {
         self.clicked = None;
         self.pane.reset();
         self.select_kept = kept.is_some();
-        let again = kept.map(|(text, mode)| {
+        let mut again = kept.map(|(text, mode)| {
             self.query = text;
             self.mode = mode;
             self.refresh()
         });
+        if only_row {
+            self.closed_step = None;
+        } else if let Some(step) = self.reopen_step() {
+            again = Some(Task::batch(again.into_iter().chain([step])));
+        }
         let height = self.panel_height();
         self.panel_area.created(height);
         // Before the launcher's own surface, so it lies under it.
@@ -433,6 +490,7 @@ impl Sextant {
             reload_apps,
             self.reload_preview_key(),
             probe,
+            stepping::probe(),
             recent.unwrap_or_else(Task::none),
             again.unwrap_or_else(Task::none),
         ])
@@ -462,13 +520,8 @@ impl Sextant {
 
     /// Runs the current query: instant rows now, file rows when the worker answers.
     fn refresh(&mut self) -> Task<Message> {
-        if let Some(choosing) = &self.open_with {
-            self.results = self.engine.open_with_rows(&self.query, &choosing.openers);
-            self.selected = 0;
-            self.list_top = 0;
-            self.clicked = None;
-            self.moved = false;
-            return Task::none();
+        if self.step.is_some() {
+            return self.step_refresh();
         }
         self.openers_asked += 1;
         self.confirm = None;
@@ -484,7 +537,8 @@ impl Sextant {
             ranked = vec![row];
         }
         if self.mode == Mode::All && examples::asked(&self.query) {
-            ranked = examples::rows();
+            ranked = self.engine.query_one(ProviderId::Steps, &self.query);
+            ranked.extend(examples::rows());
         }
         self.results = layout::group(ranked);
         self.selected = default
@@ -531,13 +585,13 @@ impl Sextant {
         }
     }
 
-    /// Merges rows that arrived late from `from`; while choosing an app they
-    /// belong to the search behind the list.
+    /// Merges rows that arrived late from `from`; in a step they belong to the search
+    /// behind it.
     fn merge_late_rows(&mut self, from: ProviderId, items: Vec<Item>) {
         let items = self.without_taken(items);
-        let (results, selected, moved) = match &mut self.open_with {
-            Some(choosing) => {
-                let back = &mut choosing.back;
+        let (results, selected, moved) = match &mut self.step {
+            Some(session) => {
+                let back = &mut session.back;
                 (&mut back.results, &mut back.selected, back.moved)
             }
             None => (&mut self.results, &mut self.selected, self.moved),
@@ -590,7 +644,7 @@ impl Sextant {
     /// The typed path completed to the selected row, or to the first one listed when the
     /// selected row is what is typed already.
     fn completed(&self) -> Option<String> {
-        if self.ai.is_some() || self.open_with.is_some() {
+        if self.ai.is_some() || self.step.is_some() {
             return None;
         }
         let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
@@ -679,36 +733,6 @@ impl Sextant {
         })
     }
 
-    /// Lists the apps for `file` with an empty field, keeping the search to
-    /// come back to.
-    fn choose_app(&mut self, file: Item, openers: crate::open_with::Openers) -> Task<Message> {
-        self.recall = None;
-        self.open_with = Some(OpenWith {
-            file,
-            openers,
-            back: Search {
-                query: std::mem::take(&mut self.query),
-                results: std::mem::take(&mut self.results),
-                selected: self.selected,
-                // The user chose this file: late rows must not move off it.
-                moved: true,
-            },
-        });
-        self.refresh()
-    }
-
-    /// Puts the search back that the app list replaced.
-    fn leave_apps(&mut self) {
-        let Some(OpenWith { back, .. }) = self.open_with.take() else {
-            return;
-        };
-        self.openers_asked += 1;
-        self.query = back.query;
-        self.results = back.results;
-        self.selected = back.selected;
-        self.moved = back.moved;
-    }
-
     /// Hands the selected file to the previewer and hides the launcher, as Ctrl-Enter's
     /// actions do. None when there is nothing to preview.
     fn preview_selected(&mut self) -> Option<Task<Message>> {
@@ -792,7 +816,7 @@ impl Sextant {
     fn relist(&mut self) -> Task<Message> {
         if self.surface.is_none()
             || self.ai.is_some()
-            || self.open_with.is_some()
+            || self.step.is_some()
             || self.confirm.is_some()
         {
             return Task::none();
@@ -841,7 +865,7 @@ impl Sextant {
         };
         self.confirm = None;
         self.stop_ai();
-        self.open_with = None;
+        self.step = None;
         self.pending_show = None;
         self.found_thumbs.clear();
         self.clip_thumb_keys = Default::default();
@@ -894,6 +918,9 @@ impl Application for Sextant {
         let clip = clipboard.controls();
         let windows = crate::providers::windows::Windows::start();
         let running = Programs::new(windows.handle());
+        let step_context = crate::steps::Context {
+            programs: running.reader(),
+        };
         let window_list = windows.handle();
         let programs = running.reader();
         let commands = commands::Store::load(commands::Store::default_path());
@@ -922,6 +949,7 @@ impl Application for Sextant {
                 Box::new(Commands::new(commands.clone())),
                 Box::new(running),
                 Box::new(crate::providers::app_search::Rows),
+                Box::new(crate::steps::Rows::default()),
             ],
             Frecency::load(Frecency::default_path()),
         );
@@ -958,7 +986,13 @@ impl Application for Sextant {
             ai_probed_at: std::time::Instant::now(),
             ai_probing: true,
             config: config.clone(),
-            open_with: None,
+            step: None,
+            step_n: 0,
+            step_context,
+            closed_step: None,
+            waiting: None,
+            wait_n: 0,
+            failed: None,
             openers_asked: 0,
             ai: None,
             ai_task: None,
@@ -1066,10 +1100,17 @@ impl Sextant {
                 self.stop_ai();
                 Task::none()
             }
-            Message::Escape if self.open_with.is_some() => {
-                self.leave_apps();
+            Message::Escape | Message::StepBack if self.step.is_some() => {
+                self.leave_step();
                 text_input::move_cursor_to_end(search_id())
             }
+            Message::StepBack => Task::none(),
+            Message::StepDue(n, typed, job) => self.step_due(n, Some(typed), &job),
+            Message::StepFound(n, found) => {
+                self.step_found(n, &found);
+                Task::none()
+            }
+            Message::Waited(n, done) => self.waited(n, done),
             Message::Control(Command::Quit) => {
                 cosmic_ext_log::debug!("quit", "quit requested");
                 self.stop_ai();
@@ -1178,7 +1219,7 @@ impl Sextant {
                         Task::none()
                     };
                     self.apply_config(config);
-                    self.leave_apps();
+                    self.leave_step();
                     if self.surface.is_some() {
                         return Task::batch([probe, self.refresh()]);
                     }
@@ -1188,11 +1229,7 @@ impl Sextant {
             }
             Message::Escape if self.confirm.is_some() => self.refresh(),
             Message::ClickedOutside if self.surface.is_some() => {
-                // While choosing an app the search behind the list is what was typed.
-                let text = match &self.open_with {
-                    Some(choosing) => choosing.back.query.clone(),
-                    None => self.query.clone(),
-                };
+                let text = self.close_step();
                 self.kept = Some((text, self.mode, std::time::Instant::now()));
                 self.hide()
             }
@@ -1227,7 +1264,7 @@ impl Sextant {
                 self.remove_selected(|held| held.command(&command))
             }
             Message::RemoveSearch | Message::ClipDelete
-                if self.open_with.is_none()
+                if self.step.is_none()
                     && self
                         .results
                         .get(self.selected)
@@ -1239,8 +1276,10 @@ impl Sextant {
             Message::RemoveSearch => Task::none(),
             Message::ProgramsRead => {
                 if self.surface.is_some() && self.ai.is_none() {
-                    let rows = self.engine.query_one(ProviderId::Programs, &self.query);
+                    let query = self.step.as_ref().map_or(&self.query, |s| &s.back.query);
+                    let rows = self.engine.query_one(ProviderId::Programs, query);
                     self.merge_late_rows(ProviderId::Programs, rows);
+                    self.step_relist();
                 }
                 Task::none()
             }
@@ -1248,7 +1287,7 @@ impl Sextant {
                 let command = self
                     .results
                     .get(self.selected)
-                    .filter(|_| self.ai.is_none() && self.open_with.is_none())
+                    .filter(|_| self.ai.is_none() && self.step.is_none())
                     .filter(|_| chosen(&self.results, self.selected, self.moved).is_some())
                     .and_then(commands::command_of)
                     .map(str::to_string);
@@ -1316,6 +1355,7 @@ impl Sextant {
                 // Typed before the kept text could be selected: it replaces that text.
                 let due = std::mem::take(&mut self.select_kept);
                 self.query = typed_over(&self.query, q, due);
+                self.failed = None;
                 self.stop_ai();
                 let files = self.refresh();
                 if self.trace {
@@ -1329,6 +1369,16 @@ impl Sextant {
                 }
                 files
             }
+            // Tab opens a command's step, as Enter does.
+            Message::Complete
+                if self.step.is_none()
+                    && self
+                        .results
+                        .get(self.selected)
+                        .is_some_and(|i| i.kind == Kind::Step) =>
+            {
+                self.handle(Message::Activate)
+            }
             Message::Complete => {
                 let Some(q) = self.completed() else {
                     return Task::none();
@@ -1340,7 +1390,7 @@ impl Sextant {
             }
             Message::Move(-1)
                 if self.selected == 0
-                    && self.open_with.is_none()
+                    && self.step.is_none()
                     && self.confirm.is_none()
                     && (self.query.is_empty() || self.recall.is_some()) =>
             {
@@ -1352,7 +1402,7 @@ impl Sextant {
                 self.query = q;
                 Task::batch([self.refresh(), text_input::move_cursor_to_end(search_id())])
             }
-            Message::SetMode(_) if self.open_with.is_some() => Task::none(),
+            Message::SetMode(_) if self.step.is_some() => Task::none(),
             Message::SetMode(mode) => {
                 self.mode = if self.mode == mode { Mode::All } else { mode };
                 self.refresh()
@@ -1401,7 +1451,7 @@ impl Sextant {
                 let current = n == self.openers_asked
                     && self.surface.is_some()
                     && self.ai.is_none()
-                    && self.open_with.is_none()
+                    && self.step.is_none()
                     && self
                         .results
                         .get(self.selected)
@@ -1409,22 +1459,25 @@ impl Sextant {
                 if !current {
                     return Task::none();
                 }
-                self.choose_app(*file, openers)
+                let file = *file;
+                let step = crate::steps::open_with::OpenWith { file, openers };
+                self.enter_step(None, Box::new(step))
             }
             // Enter again while the first one waits for its token starts nothing more.
             Message::Activate | Message::Reveal if self.opening.waiting() => Task::none(),
-            Message::Activate | Message::Reveal if self.open_with.is_some() => {
-                let (Some(choosing), Some(app)) =
-                    (&self.open_with, self.results.get(self.selected))
-                else {
+            Message::Activate | Message::Reveal
+                if self.step.is_some()
+                    || self
+                        .results
+                        .get(self.selected)
+                        .is_some_and(|i| i.kind == Kind::StepRow) =>
+            {
+                // A program is never stopped by a row nobody chose.
+                let row = chosen(&self.results, self.selected, self.moved);
+                let Some(item) = row.map(|i| self.results[i].clone()) else {
                     return Task::none();
                 };
-                let outcome = self.engine.open_with(app, &choosing.file, now_secs());
-                if outcome == Outcome::Nothing {
-                    return Task::none();
-                }
-                self.history.push(&choosing.back.query);
-                self.open(outcome)
+                self.step_enter(&item)
             }
             Message::Activate if self.confirm.is_some() => {
                 match chosen(&self.results, self.selected, self.moved)
@@ -1530,6 +1583,7 @@ impl Sextant {
                     _ => {}
                 }
                 match outcome {
+                    Outcome::Step(id) => self.enter_command(id),
                     Outcome::InApp { app, id } => {
                         self.history.push(&self.query);
                         self.open_in_app(&app, id)
@@ -1680,13 +1734,9 @@ impl Sextant {
             Message::Loaded(Loaded(slot)) => {
                 if let Some(p) = slot.lock().ok().and_then(|mut s| s.take()) {
                     self.engine.add(p);
-                    if self.open_with.is_some() {
-                        let key = self.results.get(self.selected).map(|i| i.key.clone());
-                        let task = self.refresh();
-                        self.selected = key
-                            .and_then(|k| self.results.iter().position(|i| i.key == k))
-                            .unwrap_or(0);
-                        return task;
+                    if self.step.is_some() {
+                        self.step_relist();
+                        return Task::none();
                     }
                     if !self.query.is_empty() {
                         return self.refresh();
@@ -2035,7 +2085,7 @@ impl Sextant {
 
     /// What the list says in place of rows; None while there are rows, or nothing to say.
     fn empty_note(&self) -> Option<crate::empty::Note> {
-        if !self.results.is_empty() || self.open_with.is_some() || self.confirm.is_some() {
+        if !self.results.is_empty() || self.step.is_some() || self.confirm.is_some() {
             return None;
         }
         let off = |id| {
@@ -2074,15 +2124,15 @@ impl Sextant {
         self.refresh()
     }
 
-    /// The height of what is under the chips' line. Choosing an app keeps that of the search
-    /// it replaced, so the panel stays as it was however few apps match.
+    /// The height of what is under the chips' line, which in a step is as the step says.
     fn list_area(&self) -> u32 {
         if self.ai.is_some() {
             return layout::ai_list_height();
         }
-        let rows = match &self.open_with {
-            Some(choosing) => &choosing.back.results,
-            None => &self.results,
+        let rows = match self.step_rows_height() {
+            Some((crate::steps::Height::Full, _)) => return layout::list_max(),
+            Some((crate::steps::Height::Search, back)) => back,
+            Some((crate::steps::Height::Rows, _)) | None => &self.results,
         };
         let heights = self.entries_of(rows).into_iter().map(layout::entry_height);
         if self.empty_note().is_some() {
@@ -2142,11 +2192,10 @@ impl Sextant {
             return widget::Space::new().into();
         }
         let pal = view::Palette::current();
-        let hint = if self.open_with.is_some() {
-            word!("search-apps-hint")
-        } else {
-            word!("search-hint")
-        };
+        let hint = self
+            .step
+            .as_ref()
+            .map_or_else(|| word!("search-hint"), |s| s.step.question());
         let input = text_input::text_input(hint, &self.query)
             .padding([0, layout::input_pad_x()])
             .leading_icon(view::search_glyph(pal))
@@ -2162,7 +2211,13 @@ impl Sextant {
             // Focused as soon as it is built: keys that come with the keyboard, before
             // any focus task can run, are typed into it.
             .always_active();
-        let field = view::search_field(input, self.preview_key.clone(), &self.reenter_text_input);
+        let back = self.step.is_some() && self.query.is_empty();
+        let field = view::search_field(
+            input,
+            back,
+            self.preview_key.clone(),
+            &self.reenter_text_input,
+        );
         let mut body = widget::Column::new()
             .height(Length::Fill)
             .push(view::field(field));
@@ -2185,13 +2240,19 @@ impl Sextant {
             Notice::TrashEmpty => (word!("trash-empty"), false),
         });
         let notice = notice.or_else(|| self.confirm.clone().map(|q| (q, false)));
-        body = body.push(match &self.open_with {
+        let waiting = self.waiting_line();
+        let notice = notice.or_else(|| {
+            let said = waiting.clone().filter(|_| self.step.is_none())?;
+            Some((said, false))
+        });
+        body = body.push(match &self.step {
             _ if notice.is_some() => {
                 let (text, undo) = notice.unwrap_or_default();
                 view::notice_line(pal, text, undo)
             }
-            Some(choosing) => {
-                view::open_with_line(pal, choosing.file_name(), !self.results.is_empty())
+            Some(session) => {
+                let said = waiting.unwrap_or_else(|| session.step.line(!self.results.is_empty()));
+                view::step_line(pal, said)
             }
             None => view::chips(pal, self.mode, |mode| {
                 mode != self.mode && self.kind_off(mode)
@@ -2542,7 +2603,7 @@ fn control_socket() -> Subscription<Message> {
     })
 }
 
-fn now_secs() -> u64 {
+pub fn now_secs() -> u64 {
     (now_us() / 1_000_000) as u64
 }
 
@@ -2581,6 +2642,8 @@ fn run(outcome: Outcome, token: Option<String>) -> Task<Message> {
         | Outcome::ClearClipboard
         | Outcome::SuperKey(_)
         | Outcome::InApp { .. }
+        | Outcome::Step(_)
+        | Outcome::Wait(_)
         | Outcome::Done
         | Outcome::Nothing => Task::none(),
     }

@@ -15,7 +15,7 @@ const FILTERED: usize = 20;
 impl Sextant {
     /// The filter whose list this is, when nothing is typed and there is one to build.
     fn untyped(&self) -> Option<Mode> {
-        if self.open_with.is_some() || self.confirm.is_some() || self.ai.is_some() {
+        if self.step.is_some() || self.confirm.is_some() || self.ai.is_some() {
             return None;
         }
         let (only, text) = scope(&self.query, self.mode);
@@ -25,7 +25,7 @@ impl Sextant {
         match only {
             None => Some(Mode::All),
             Some([ProviderId::Files]) => Some(Mode::Files),
-            Some([ProviderId::Actions]) => Some(Mode::Actions),
+            Some([ProviderId::Actions, ..]) => Some(Mode::Actions),
             Some(ids) if ids.contains(&ProviderId::Apps) => Some(Mode::Apps),
             Some(_) => None,
         }
@@ -178,7 +178,7 @@ impl Sextant {
         rows.take(FILTERED).collect()
     }
 
-    /// The actions used lately, then the common ones.
+    /// The commands, then the actions used lately and the common ones.
     fn used_actions(&mut self) -> Vec<Item> {
         let mut keys: Vec<String> = self
             .engine
@@ -189,6 +189,9 @@ impl Sextant {
             .filter(|k| !k.starts_with(SEARCH_KEY))
             .map(String::from)
             .collect();
+        let commands: Vec<String> = crate::steps::keys().collect();
+        keys.retain(|k| !commands.contains(k));
+        keys.splice(0..0, commands);
         for &common in start::COMMON_ACTIONS {
             if !keys.iter().any(|k| k == common) {
                 keys.push(common.to_string());

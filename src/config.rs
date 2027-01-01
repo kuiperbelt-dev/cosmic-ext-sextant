@@ -320,7 +320,8 @@ pub fn provider_name(id: ProviderId) -> Option<&'static str> {
         | ProviderId::Paths
         | ProviderId::Commands
         | ProviderId::Programs
-        | ProviderId::AppSearch => {
+        | ProviderId::AppSearch
+        | ProviderId::Steps => {
             return None;
         }
     })

@@ -33,7 +33,7 @@ impl Mode {
         match self {
             Mode::All => None,
             Mode::Apps => Some(&[ProviderId::Apps, ProviderId::Windows]),
-            Mode::Actions => Some(&[ProviderId::Actions]),
+            Mode::Actions => Some(&[ProviderId::Actions, ProviderId::Steps]),
             Mode::Files => Some(&[ProviderId::Files, ProviderId::Paths]),
             Mode::Clipboard => Some(&[ProviderId::Clipboard]),
         }
@@ -44,6 +44,10 @@ impl Mode {
 pub fn scope(query: &str, mode: Mode) -> (Option<&'static [ProviderId]>, &str) {
     if crate::providers::commands::parse(query).is_some() {
         return (Some(&[ProviderId::Commands]), query);
+    }
+    // A command typed with its text lists that one row, and nothing else sees the text.
+    if matches!(mode, Mode::All | Mode::Actions) && crate::steps::one_line(query).is_some() {
+        return (Some(&[ProviderId::Steps]), query);
     }
     match parse_kind(query) {
         Some((kinds, rest)) => (Some(kinds), rest),
@@ -68,7 +72,7 @@ pub fn parse_kind(query: &str) -> Option<(&'static [ProviderId], &str)> {
     let kinds: &[ProviderId] = match word.to_ascii_lowercase().as_str() {
         "app" | "apps" | "application" | "applications" => &[ProviderId::Apps],
         "window" | "windows" => &[ProviderId::Windows],
-        "action" | "actions" => &[ProviderId::Actions],
+        "action" | "actions" => &[ProviderId::Actions, ProviderId::Steps],
         "settings" | "setting" | "system settings" => &[ProviderId::Actions],
         "web" => &[ProviderId::Web],
         "path" | "paths" | "url" => &[ProviderId::Paths],
@@ -265,6 +269,7 @@ impl Engine {
                 | Kind::ForceQuit
                 | Kind::Example
                 | Kind::Search
+                | Kind::StepRow
                 | Kind::FromApp(_)
         );
         if outcome != Outcome::Nothing && remembered {
