@@ -13,6 +13,12 @@ unit, currency and time zone questions, and keeps a clipboard history.
 One resident service draws the launcher; the other commands talk to it over a Unix socket.
 .SH SEARCH FIELD
 .TP
+.BR kill ", " quit ", " remind ", " note ", " sound
+Commands that ask for the rest: which app to force to quit or to close, what to be
+reminded of (added to Listastic), what note to save (in Jotmark), which sound output to
+use (PipeWire). Type the name, press Enter or Tab, and answer. Escape goes back.
+A command is listed only when the program it uses is installed.
+.TP
 .BI "quit " name
 Close a program as its close button would; a program without a window is sent SIGTERM.
 A program still running after 5 seconds is offered to be forced in a notification.
@@ -22,14 +28,20 @@ row in Sextant.
 .TP
 .BI "kill " name
 Force a program to quit. Unsaved work is lost.
-With no name, or for kill only part of one, move to a row before pressing Enter.
+With only part of a name, move to the row before pressing Enter.
 The same goes for a row that ends without asking or ends other processes.
+.TP
+.BI "remind me " text ", note " text
+Add a reminder or save a note in one line.
 .TP
 .BI "> " command
 Run a command in the terminal. Shift+Enter runs it without one. Two spaces after
 .B >
 keep it out of the command history.
 .SH KEYS
+.TP
+.B Tab
+Open the selected command.
 .TP
 .B Ctrl+D
 Delete the selected clipboard entry or earlier command.

@@ -169,6 +169,29 @@ printf 'Custom' > "$settings/ai_tool"
 printf '"my AI tool"' > "$settings/ai_custom_name"
 printf '"llm {prompt}"' > "$settings/ai_custom_command"
 
+# Stand-ins for what the commands drive, first on PATH.
+cat > "$work/bin/cosmic-ext-listastic" <<'SH'
+#!/bin/sh
+[ "$1" != --preview ] ||
+  printf 'call Anna\tPersonal\t%sT15:00\t\t0\n' "$(date -d tomorrow +%F)"
+SH
+cat > "$work/bin/cosmic-ext-jotmark" <<'SH'
+#!/bin/sh
+[ "$1" != --help ] || echo "usage: cosmic-ext-jotmark add"
+SH
+cat > "$work/bin/pw-dump" <<'SH'
+#!/bin/sh
+cat <<'JSON'
+[{"id":10,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"default"},
+  "metadata":[{"key":"default.audio.sink","value":{"name":"speakers"}}]},
+ {"id":41,"info":{"props":{"media.class":"Audio/Sink","node.name":"speakers","node.description":"Speakers"}}},
+ {"id":42,"info":{"props":{"media.class":"Audio/Sink","node.name":"headphones","node.description":"USB Headphones"}}},
+ {"id":43,"info":{"props":{"media.class":"Audio/Sink","node.name":"display","node.description":"Desk Display"}}}]
+JSON
+SH
+printf '#!/bin/sh\n' > "$work/bin/wpctl"
+chmod +x "$work/bin"/{cosmic-ext-listastic,cosmic-ext-jotmark,pw-dump,wpctl}
+
 # ---- The desktop -------------------------------------------------------------------------
 
 scale=2 width=1280 height=800
@@ -263,7 +286,10 @@ shot settingspage "text:bluetooth"
 shot web "text:gh libcosmic"
 shot narrow "text:fi" ctrl+2
 shot sky "text:/ask why is the sky blue" Return wait:1700
-shot quit "text:quit " wait:800 Down
+shot quit "text:quit" Return wait:800 Down
+shot commands "text:?"
+shot remind "text:remind" Return wait:500 "text:call anna tomorrow 3pm" wait:800
+shot sound "text:sound" Return wait:800
 shot command "text:> " Down
 # The settings window is taller than the desktop the launcher is pictured on.
 vdesk sh swaymsg output HEADLESS-1 resolution "$((width * scale))x$((1300 * scale))" > /dev/null
@@ -300,6 +326,7 @@ cut ask-small ask-small "150,104 545x272"
 cut settings dark "150,104 545x268"
 cut quit quit "150,104 545x368"
 cut command command "150,104 545x314"
+cut remind remind "150,104 545x220"
 cut typo typo "150,104 545x220"
 cut ask ask "150,104 980x246"
 
@@ -316,6 +343,7 @@ manual timezone london 610
 manual ask sky 610
 manual quit quit 610
 manual command command 610
+for name in commands remind sound; do manual "$name" "$name" 610; done
 magick "$raw/settings-all.png" -resize '1280x1300!' -quality 84 -define webp:method=6 "$out/manual/settings.webp"
 
 # The README pictures keep the panel and a small margin.
