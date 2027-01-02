@@ -1,6 +1,6 @@
 # Sextant changelog
 
-## 0.11.0 (not released yet)
+## 0.11.0 (2027-01-01)
 
 - Commands that ask for the rest: Kill, Quit, Remind me, Note and Sound output. Type part of the name, press Enter, then answer the question. Escape goes back.
 - `remind me call anna tomorrow 3pm`, `remind me to call anna` and `note buy milk` work in one line. A line starting with `note` or `remind` also lists the apps, actions and files that match it.
