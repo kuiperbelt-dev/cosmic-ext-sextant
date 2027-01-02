@@ -1,33 +1,29 @@
-<img src="res/dev.kuiperbelt.Sextant.svg" alt="" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/res/dev.kuiperbelt.Sextant.svg" alt="" width="96" align="right">
 
 # Sextant
 
 A search box on steroids for your desktop. Find and open apps, windows and files, search the web and your clipboard history, do math, run commands, or ask your AI a question.
 
-[Manual](https://kuiperbelt.dev/sextant/manual/) · [kuiperbelt.dev/sextant](https://kuiperbelt.dev/sextant/) · [What's new](CHANGELOG.md)
+[Manual](https://kuiperbelt.dev/sextant/manual/) · [kuiperbelt.dev/sextant](https://kuiperbelt.dev/sextant/) · [What's new](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/blob/main/CHANGELOG.md)
 
-![Search results for "lake": an open window, an app and files, with the selected photo in the preview pane](docs/images/launcher.png)
+![Search results for "lake": an open window, an app and files, with the selected photo in the preview pane](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/launcher.png)
 
 It replaces COSMIC's launcher on the Super key, if you want it to. If you have accounts in GNOME Online Accounts, your contacts and calendar events come up too.
 
 ## Install
 
-Add my package source once, and you get updates with the rest of your system:
+For Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Sextant needs COSMIC.
+
+On Pop!_OS, Ubuntu and Debian, add my package source once, and you get updates with the rest of your system:
 
 ```sh
-curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+wget https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
 sudo apt install ./kuiperbelt-archive.deb
 sudo apt update
 sudo apt install cosmic-ext-sextant
 ```
 
 After that all my apps are in COSMIC Store too.
-
-If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/releases), open a terminal in the folder it's in, and run:
-
-```sh
-sudo apt install ./cosmic-ext-sextant_*_amd64.deb
-```
 
 On Fedora:
 
@@ -37,7 +33,7 @@ sudo curl -Lo /etc/yum.repos.d/kuiperbelt.repo \
 sudo dnf install cosmic-ext-sextant
 ```
 
-It's for Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Sextant needs COSMIC.
+To install without the package source, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/releases), open a terminal in that folder and run `sudo apt install ./cosmic-ext-sextant_*_amd64.deb`. The Fedora `.rpm` is on the same page.
 
 For file previews with Alt+Space, install [Previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer) as well.
 
@@ -68,7 +64,7 @@ Sextant has no AI of its own. It uses the first tool it finds on your computer, 
 - your own API key, for Anthropic or a service that works like OpenAI's. It's never used unless you choose it
 - any other command
 
-[Ask AI tools](docs/ASK-AI.md) says how each tool is held back from doing more than answering, and what it can still do.
+[Ask AI tools](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/blob/main/docs/ASK-AI.md) says how each tool is held back from doing more than answering, and what it can still do.
 
 ## Known limits
 
@@ -104,17 +100,15 @@ just build-release
 sudo just install
 ```
 
-`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
-
 ## Feedback and contributing
 
 My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/issues). Tell me if you like something, too.
 
-If you like to tinker, it's all here. Take Sextant apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
+If you like to tinker, it's all here. Take Sextant apart, build your own version, send me a pull request. [docs/DESIGN.md](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/blob/main/docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+[GPL-3.0-or-later](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/blob/main/LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](https://github.com/kuiperbelt-dev/cosmic-ext-sextant/blob/main/THIRD-PARTY-LICENSES.md) lists everything built into it.
 
 COSMIC is a trademark of System76, Inc. Sextant is an independent project and is not affiliated with or endorsed by System76.
 
