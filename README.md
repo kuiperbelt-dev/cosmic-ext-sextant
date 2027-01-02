@@ -8,7 +8,7 @@ A search box on steroids for your desktop. Find and open apps, windows and files
 
 ![Search results for "lake": an open window, an app and files, with the selected photo in the preview pane](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-sextant/main/docs/images/launcher.png)
 
-It replaces COSMIC's launcher on the Super key, if you want it to. If you have accounts in GNOME Online Accounts, your contacts and calendar events come up too.
+It replaces COSMIC's launcher on the Super key, if you want it to. If you have accounts in GNOME Online Accounts, your contacts and calendar events come up too. So do matches from apps that answer desktop searches, such as your reminders in Listastic.
 
 ## Install
 
@@ -81,7 +81,7 @@ Copies are kept for 30 days unless you change that or pin them. What a password 
 
 | Where | What |
 |---|---|
-| `~/.config/cosmic/io.github.prestonbrown.cosmic-ext-sextant/` | Settings |
+| `~/.config/cosmic/dev.kuiperbelt.Sextant/` | Settings |
 | `~/.local/share/cosmic-ext-sextant/clipboard/` | Clipboard history |
 | `~/.local/state/cosmic-ext-sextant/` | Earlier searches and commands, and what you pick often |
 | `~/.cache/cosmic-ext-sextant/` | Exchange rates |
